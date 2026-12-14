@@ -1,0 +1,2151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Nebula Prospector</title>
+    <style>
+        /* ==========================================================================
+           GLOBAL STYLES & SAFARI / MOBILE OPTIMIZATIONS
+           ========================================================================== */
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #050510;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            color: #ffffff;
+            touch-action: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* ==========================================================================
+           HEADS-UP DISPLAY (HUD)
+           ========================================================================== */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            padding: env(safe-area-inset-top, 16px) env(safe-area-inset-right, 20px) env(safe-area-inset-bottom, 16px) env(safe-area-inset-left, 20px);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 12px;
+            padding-top: 8px;
+        }
+
+        .hud-panel {
+            background: rgba(10, 14, 32, 0.65);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(110, 180, 255, 0.25);
+            border-radius: 14px;
+            padding: 10px 16px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        }
+
+        .stat-row {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 1.2px;
+            color: #8fa8d6;
+            font-weight: 700;
+        }
+
+        .stat-value {
+            font-size: 20px;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            color: #ffffff;
+        }
+
+        .gold-text {
+            color: #ffd54f;
+            text-shadow: 0 0 10px rgba(255, 213, 79, 0.5);
+        }
+
+        /* Shield Bar */
+        .shield-container {
+            margin-top: 8px;
+            width: 190px;
+        }
+
+        .shield-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            color: #4dd0e1;
+            margin-bottom: 4px;
+        }
+
+        .shield-bar-bg {
+            width: 100%;
+            height: 10px;
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid rgba(77, 208, 225, 0.35);
+        }
+
+        .shield-bar-fill {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(90deg, #00bcd4, #64ffda);
+            border-radius: 6px;
+            transition: width 0.12s ease-out, background 0.2s ease;
+            box-shadow: 0 0 10px rgba(100, 255, 218, 0.6);
+        }
+
+        .shield-bar-fill.low {
+            background: linear-gradient(90deg, #ff5252, #ffab40);
+            box-shadow: 0 0 10px rgba(255, 82, 82, 0.7);
+        }
+
+        /* Lives Display */
+        .lives-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 8px;
+        }
+
+        .life-icon {
+            width: 18px;
+            height: 20px;
+            transition: transform 0.25s ease, opacity 0.25s ease;
+        }
+
+        .life-icon.lost {
+            opacity: 0.2;
+            transform: scale(0.8);
+        }
+
+        /* Top Right Controls & Radar */
+        .hud-top-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+        }
+
+        .icon-btn-group {
+            display: flex;
+            gap: 8px;
+            pointer-events: auto;
+        }
+
+        .hud-btn {
+            background: rgba(14, 20, 44, 0.75);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            border: 1px solid rgba(130, 190, 255, 0.35);
+            color: #e0f2fe;
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.2s ease;
+        }
+
+        .hud-btn:hover {
+            background: rgba(35, 52, 98, 0.85);
+        }
+
+        .hud-btn:active {
+            transform: scale(0.94);
+        }
+
+        #radar-wrapper {
+            width: 124px;
+            height: 124px;
+            border-radius: 50%;
+            background: rgba(6, 12, 28, 0.75);
+            border: 2px solid rgba(77, 208, 225, 0.45);
+            box-shadow: 0 0 20px rgba(0, 188, 212, 0.2), inset 0 0 18px rgba(0, 188, 212, 0.15);
+            overflow: hidden;
+            position: relative;
+        }
+
+        #radar-canvas {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Sector Banner Notification */
+        #sector-banner {
+            position: absolute;
+            top: 22%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            background: linear-gradient(135deg, rgba(16, 24, 56, 0.85), rgba(45, 18, 72, 0.85));
+            border: 1px solid rgba(255, 213, 79, 0.5);
+            border-radius: 16px;
+            padding: 12px 28px;
+            text-align: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.35s ease, transform 0.35s ease;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        #sector-banner.visible {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        #sector-banner h2 {
+            font-size: 20px;
+            color: #ffd54f;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        #sector-banner p {
+            font-size: 13px;
+            color: #d0e1ff;
+            margin-top: 2px;
+        }
+
+        /* ==========================================================================
+           TOUCH CONTROLS (VIRTUAL JOYSTICK & FIRE BUTTON)
+           ========================================================================== */
+        #touch-controls {
+            display: none;
+            width: 100%;
+            justify-content: space-between;
+            align-items: flex-end;
+            padding: 10px 12px 16px 12px;
+            pointer-events: none;
+        }
+
+        .touch-zone {
+            pointer-events: auto;
+            position: relative;
+        }
+
+        #joystick-base {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.08);
+            border: 2px solid rgba(110, 180, 255, 0.35);
+            backdrop-filter: blur(4px);
+            -webkit-backdrop-filter: blur(4px);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #joystick-stick {
+            width: 48px;
+            height: 48px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, #80deea, #0097a7);
+            border: 2px solid #ffffff;
+            box-shadow: 0 4px 14px rgba(0, 188, 212, 0.6);
+            position: absolute;
+            transform: translate(0px, 0px);
+        }
+
+        #fire-btn {
+            width: 92px;
+            height: 92px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 30% 30%, rgba(255, 110, 64, 0.85), rgba(216, 27, 96, 0.85));
+            border: 3px solid rgba(255, 200, 210, 0.7);
+            box-shadow: 0 6px 20px rgba(216, 27, 96, 0.5);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 15px;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        #fire-btn:active, #fire-btn.active {
+            transform: scale(0.92);
+            background: radial-gradient(circle at 30% 30%, #ff8a65, #ad1457);
+        }
+
+        /* ==========================================================================
+           MODAL OVERLAYS (START, PAUSE, GAME OVER)
+           ========================================================================== */
+        .overlay-screen {
+            position: absolute;
+            inset: 0;
+            background: rgba(5, 7, 18, 0.78);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 20;
+            transition: opacity 0.25s ease;
+        }
+
+        .overlay-screen.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .modal-card {
+            max-width: 520px;
+            width: 100%;
+            background: linear-gradient(160deg, rgba(16, 22, 48, 0.94), rgba(28, 14, 46, 0.94));
+            border: 1px solid rgba(130, 190, 255, 0.35);
+            border-radius: 24px;
+            padding: 28px 26px;
+            text-align: center;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(103, 58, 183, 0.25);
+        }
+
+        .game-title {
+            font-size: clamp(28px, 5vw, 38px);
+            font-weight: 900;
+            letter-spacing: 1.5px;
+            background: linear-gradient(90deg, #ffd54f, #ff8a65, #4dd0e1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            font-size: 14px;
+            color: #b0c4de;
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        .legend-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+
+        .legend-item {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 10px 12px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 12.5px;
+            color: #e2e8f0;
+        }
+
+        .dot {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dot-gold { background: #ffd54f; box-shadow: 0 0 8px #ffd54f; }
+        .dot-plasma { background: #00e5ff; box-shadow: 0 0 8px #00e5ff; }
+        .dot-asteroid { background: #90a4ae; border: 1px solid #cfd8dc; }
+        .dot-alien { background: #ff4081; box-shadow: 0 0 8px #ff4081; }
+
+        .controls-box {
+            background: rgba(8, 12, 28, 0.6);
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 22px;
+            font-size: 12.5px;
+            color: #9fb3d9;
+            line-height: 1.6;
+        }
+
+        .controls-box strong {
+            color: #ffffff;
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #00bcd4, #3f51b5);
+            color: #ffffff;
+            border: none;
+            border-radius: 14px;
+            padding: 14px 32px;
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(0, 188, 212, 0.4);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            width: 100%;
+        }
+
+        .primary-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(0, 188, 212, 0.55);
+        }
+
+        .primary-btn:active {
+            transform: scale(0.97);
+        }
+
+        .final-stats {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 14px;
+            margin: 18px 0 22px 0;
+        }
+
+        .final-stat-box span {
+            display: block;
+            font-size: 11px;
+            text-transform: uppercase;
+            color: #9fb3d9;
+            letter-spacing: 1px;
+        }
+
+        .final-stat-box strong {
+            font-size: 24px;
+            color: #ffd54f;
+        }
+
+        @media (max-width: 600px) {
+            .shield-container { width: 145px; }
+            #radar-wrapper { width: 96px; height: 96px; }
+            .legend-grid { grid-template-columns: 1fr; }
+            .modal-card { padding: 20px 18px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <!-- Main High-DPI Canvas -->
+        <canvas id="game-canvas"></canvas>
+
+        <!-- Heads-Up Display -->
+        <div id="hud">
+            <div class="hud-top">
+                <!-- Left Panel: Score, Gold, Shield & Lives -->
+                <div class="hud-panel">
+                    <div class="stat-row">
+                        <div>
+                            <div class="stat-label">Score</div>
+                            <div class="stat-value" id="hud-score">0</div>
+                        </div>
+                        <div>
+                            <div class="stat-label">Gold</div>
+                            <div class="stat-value gold-text" id="hud-gold">0 / 8</div>
+                        </div>
+                        <div>
+                            <div class="stat-label">Sector</div>
+                            <div class="stat-value" id="hud-sector">1</div>
+                        </div>
+                    </div>
+
+                    <!-- Rechargeable Energy Shield -->
+                    <div class="shield-container">
+                        <div class="shield-header">
+                            <span>ENERGY SHIELD</span>
+                            <span id="hud-shield-pct">100%</span>
+                        </div>
+                        <div class="shield-bar-bg">
+                            <div class="shield-bar-fill" id="hud-shield-bar"></div>
+                        </div>
+                    </div>
+
+                    <!-- 3 Ship Lives -->
+                    <div class="lives-row" id="hud-lives">
+                        <svg class="life-icon" viewBox="0 0 24 28" fill="none">
+                            <path d="M12 2L22 24L12 19L2 24L12 2Z" fill="#4dd0e1" stroke="#ffffff" stroke-width="1.5"/>
+                        </svg>
+                        <svg class="life-icon" viewBox="0 0 24 28" fill="none">
+                            <path d="M12 2L22 24L12 19L2 24L12 2Z" fill="#4dd0e1" stroke="#ffffff" stroke-width="1.5"/>
+                        </svg>
+                        <svg class="life-icon" viewBox="0 0 24 28" fill="none">
+                            <path d="M12 2L22 24L12 19L2 24L12 2Z" fill="#4dd0e1" stroke="#ffffff" stroke-width="1.5"/>
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- Right Panel: Controls & Nebula Radar -->
+                <div class="hud-top-right">
+                    <div class="icon-btn-group">
+                        <button class="hud-btn" id="btn-sound" title="Toggle Sound">🔊 Sound</button>
+                        <button class="hud-btn" id="btn-pause" title="Pause Game">⏸ Pause</button>
+                    </div>
+                    <div id="radar-wrapper">
+                        <canvas id="radar-canvas"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sector Transition Notification -->
+            <div id="sector-banner">
+                <h2 id="banner-title">SECTOR 1</h2>
+                <p id="banner-sub">Collect all Gold Asteroids to advance!</p>
+            </div>
+
+            <!-- Touch Controls for iPad / iPhone / Touchscreens -->
+            <div id="touch-controls">
+                <div class="touch-zone">
+                    <div id="joystick-base">
+                        <div id="joystick-stick"></div>
+                    </div>
+                </div>
+                <div class="touch-zone">
+                    <button id="fire-btn" type="button">FIRE</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Start Screen -->
+        <div class="overlay-screen" id="start-screen">
+            <div class="modal-card">
+                <h1 class="game-title">NEBULA PROSPECTOR</h1>
+                <p class="subtitle">Pilot your starfighter through luminous cosmic gas clouds. Harvest precious gold asteroids, recharge your shields with plasma orbs, and outmaneuver hostile alien interceptors.</p>
+
+                <div class="legend-grid">
+                    <div class="legend-item">
+                        <span class="dot dot-gold"></span>
+                        <span><strong>Gold Asteroids:</strong> Collect to score & clear sector</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="dot dot-plasma"></span>
+                        <span><strong>Plasma Balls:</strong> Recharges energy shield</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="dot dot-asteroid"></span>
+                        <span><strong>Drift Asteroids:</strong> Avoid or blast apart</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="dot dot-alien"></span>
+                        <span><strong>Alien Ships:</strong> Track & fire plasma bolts</span>
+                    </div>
+                </div>
+
+                <div class="controls-box">
+                    <strong>Desktop:</strong> WASD / Arrow Keys to Fly &bull; Space or Click to Fire &bull; P to Pause<br>
+                    <strong>iPad / Touch:</strong> Left Virtual Stick to Fly &bull; Right Button to Fire
+                </div>
+
+                <button class="primary-btn" id="btn-start">LAUNCH STARFIGHTER</button>
+            </div>
+        </div>
+
+        <!-- Pause Screen -->
+        <div class="overlay-screen hidden" id="pause-screen">
+            <div class="modal-card">
+                <h2 class="game-title">SYSTEMS PAUSED</h2>
+                <p class="subtitle">Thrusters idling in the nebula.</p>
+                <button class="primary-btn" id="btn-resume">RESUME FLIGHT</button>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div class="overlay-screen hidden" id="gameover-screen">
+            <div class="modal-card">
+                <h2 class="game-title">SHIP DESTROYED</h2>
+                <p class="subtitle">Your starfighter succumbed to the hazards of the deep nebula.</p>
+
+                <div class="final-stats">
+                    <div class="final-stat-box">
+                        <span>Final Score</span>
+                        <strong id="final-score">0</strong>
+                    </div>
+                    <div class="final-stat-box">
+                        <span>Best Score</span>
+                        <strong id="best-score">0</strong>
+                    </div>
+                    <div class="final-stat-box">
+                        <span>Sector</span>
+                        <strong id="final-sector">1</strong>
+                    </div>
+                </div>
+
+                <button class="primary-btn" id="btn-restart">FLY AGAIN</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================================================
+         * NEBULA PROSPECTOR - SINGLE-FILE HTML5 CANVAS GAME
+         * Safari & GitHub Pages Ready (Zero external dependencies)
+         * ==========================================================================
+         */
+        (() => {
+            'use strict';
+
+            // ----------------------------------------------------------------------
+            // 1. SAFARI-COMPATIBLE WEB AUDIO SYNTHESIZER
+            // ----------------------------------------------------------------------
+            class SoundEngine {
+                constructor() {
+                    this.ctx = null;
+                    this.muted = false;
+                    this.thrustNode = null;
+                    this.thrustGain = null;
+                }
+
+                // Must be triggered inside a user gesture (click/touch/keydown) for Safari
+                unlock() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            this.ctx = new AudioCtx();
+                        }
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                }
+
+                toggleMute() {
+                    this.muted = !this.muted;
+                    if (this.muted && this.thrustGain && this.ctx) {
+                        this.thrustGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05);
+                    }
+                    return this.muted;
+                }
+
+                playLaser(isAlien = false) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    osc.type = isAlien ? 'sawtooth' : 'triangle';
+                    if (isAlien) {
+                        osc.frequency.setValueAtTime(520, now);
+                        osc.frequency.exponentialRampToValueAtTime(140, now + 0.16);
+                    } else {
+                        osc.frequency.setValueAtTime(920, now);
+                        osc.frequency.exponentialRampToValueAtTime(210, now + 0.12);
+                    }
+
+                    gain.gain.setValueAtTime(isAlien ? 0.08 : 0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + (isAlien ? 0.16 : 0.12));
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.17);
+                }
+
+                playGoldPickup() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const freqs = [587.33, 880, 1174.66]; // D5, A5, D6 chime
+                    freqs.forEach((f, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'sine';
+                        osc.frequency.setValueAtTime(f, now + idx * 0.055);
+                        gain.gain.setValueAtTime(0.12, now + idx * 0.055);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.25);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + idx * 0.055);
+                        osc.stop(now + idx * 0.055 + 0.26);
+                    });
+                }
+
+                playPlasmaPickup() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(960, now + 0.28);
+
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.31);
+                }
+
+                playShieldHit() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.exponentialRampToValueAtTime(75, now + 0.22);
+
+                    gain.gain.setValueAtTime(0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.24);
+                }
+
+                playExplosion(large = false) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const duration = large ? 0.65 : 0.32;
+                    const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.8);
+                    }
+
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(large ? 380 : 650, now);
+                    filter.frequency.exponentialRampToValueAtTime(60, now + duration);
+
+                    const gain = this.ctx.createGain();
+                    gain.gain.setValueAtTime(large ? 0.28 : 0.16, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+                    noise.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    noise.start(now);
+                }
+            }
+
+            const sound = new SoundEngine();
+
+            // ----------------------------------------------------------------------
+            // 2. CANVAS & HIGH-DPI RETINA SETUP
+            // ----------------------------------------------------------------------
+            const canvas = document.getElementById('game-canvas');
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const radarCanvas = document.getElementById('radar-canvas');
+            const radarCtx = radarCanvas.getContext('2d');
+
+            let viewWidth = window.innerWidth;
+            let viewHeight = window.innerHeight;
+            let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+            function resizeCanvases() {
+                viewWidth = window.innerWidth;
+                viewHeight = window.innerHeight;
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+                canvas.width = Math.floor(viewWidth * dpr);
+                canvas.height = Math.floor(viewHeight * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                const radarRect = radarCanvas.getBoundingClientRect();
+                const rSize = Math.max(96, Math.floor(radarRect.width || 120));
+                radarCanvas.width = rSize * dpr;
+                radarCanvas.height = rSize * dpr;
+                radarCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            window.addEventListener('resize', resizeCanvases);
+            resizeCanvases();
+
+            // ----------------------------------------------------------------------
+            // 3. GAME CONSTANTS & WORLD CONFIGURATION
+            // ----------------------------------------------------------------------
+            const WORLD_SIZE = 3400; // Open 360-degree sector dimensions (-1700 to +1700)
+            const HALF_WORLD = WORLD_SIZE / 2;
+
+            const STATE = {
+                START: 'start',
+                PLAYING: 'playing',
+                PAUSED: 'paused',
+                GAMEOVER: 'gameover'
+            };
+
+            let gameState = STATE.START;
+            let score = 0;
+            let bestScore = parseInt(localStorage.getItem('nebula_prospector_best') || '0', 10);
+            let sector = 1;
+            let goldTarget = 8;
+            let goldCollected = 0;
+            let screenShake = 0;
+
+            // ----------------------------------------------------------------------
+            // 4. INPUT HANDLING (KEYBOARD, MOUSE, & SAFARI MULTI-TOUCH)
+            // ----------------------------------------------------------------------
+            const keys = {};
+            const pointer = {
+                active: false,
+                x: 0,
+                y: 0,
+                firing: false
+            };
+
+            const touchState = {
+                isTouchDevice: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0),
+                joyId: null,
+                joyX: 0, // -1 to 1
+                joyY: 0, // -1 to 1
+                firing: false
+            };
+
+            if (touchState.isTouchDevice) {
+                document.getElementById('touch-controls').style.display = 'flex';
+            }
+
+            window.addEventListener('keydown', (e) => {
+                sound.unlock();
+                keys[e.code] = true;
+                if (e.code === 'Space') {
+                    e.preventDefault();
+                }
+                if ((e.code === 'KeyP' || e.code === 'Escape') && (gameState === STATE.PLAYING || gameState === STATE.PAUSED)) {
+                    togglePause();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keys[e.code] = false;
+            });
+
+            // Desktop mouse aim/fire fallback
+            canvas.addEventListener('mousedown', (e) => {
+                if (touchState.isTouchDevice) return;
+                sound.unlock();
+                if (gameState !== STATE.PLAYING) return;
+                pointer.firing = true;
+                pointer.x = e.clientX;
+                pointer.y = e.clientY;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                pointer.x = e.clientX;
+                pointer.y = e.clientY;
+            });
+
+            window.addEventListener('mouseup', () => {
+                pointer.firing = false;
+            });
+
+            // Virtual Joystick Touch Handling
+            const joyBase = document.getElementById('joystick-base');
+            const joyStick = document.getElementById('joystick-stick');
+            const fireBtn = document.getElementById('fire-btn');
+
+            function updateJoystick(clientX, clientY) {
+                const rect = joyBase.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                const maxRadius = rect.width * 0.38;
+
+                let dx = clientX - centerX;
+                let dy = clientY - centerY;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > maxRadius) {
+                    dx = (dx / dist) * maxRadius;
+                    dy = (dy / dist) * maxRadius;
+                }
+
+                joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+                touchState.joyX = dx / maxRadius;
+                touchState.joyY = dy / maxRadius;
+            }
+
+            joyBase.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                sound.unlock();
+                if (touchState.joyId === null && e.changedTouches.length > 0) {
+                    const t = e.changedTouches[0];
+                    touchState.joyId = t.identifier;
+                    updateJoystick(t.clientX, t.clientY);
+                }
+            }, { passive: false });
+
+            joyBase.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    const t = e.changedTouches[i];
+                    if (t.identifier === touchState.joyId) {
+                        updateJoystick(t.clientX, t.clientY);
+                    }
+                }
+            }, { passive: false });
+
+            function resetJoystick(e) {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === touchState.joyId) {
+                        touchState.joyId = null;
+                        touchState.joyX = 0;
+                        touchState.joyY = 0;
+                        joyStick.style.transform = 'translate(0px, 0px)';
+                    }
+                }
+            }
+
+            joyBase.addEventListener('touchend', resetJoystick);
+            joyBase.addEventListener('touchcancel', resetJoystick);
+
+            fireBtn.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                sound.unlock();
+                touchState.firing = true;
+                fireBtn.classList.add('active');
+            }, { passive: false });
+
+            fireBtn.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                touchState.firing = false;
+                fireBtn.classList.remove('active');
+            });
+
+            fireBtn.addEventListener('touchcancel', () => {
+                touchState.firing = false;
+                fireBtn.classList.remove('active');
+            });
+
+            // ----------------------------------------------------------------------
+            // 5. PROCEDURAL NEBULA GAS CLOUDS & PARALLAX STARFIELD
+            // ----------------------------------------------------------------------
+            const stars = [];
+            const nebulaClouds = [];
+
+            function initBackground() {
+                stars.length = 0;
+                nebulaClouds.length = 0;
+
+                // 3 parallax layers of stars
+                for (let i = 0; i < 360; i++) {
+                    const layer = i % 3;
+                    stars.push({
+                        x: (Math.random() - 0.5) * WORLD_SIZE * 1.4,
+                        y: (Math.random() - 0.5) * WORLD_SIZE * 1.4,
+                        size: layer === 0 ? 1.1 : layer === 1 ? 1.8 : 2.5,
+                        parallax: 0.25 + layer * 0.25,
+                        alpha: 0.35 + Math.random() * 0.65,
+                        twinkleSpeed: 1 + Math.random() * 3,
+                        phase: Math.random() * Math.PI * 2,
+                        tint: ['#ffffff', '#cce7ff', '#ffe9c4', '#e8d5ff'][i % 4]
+                    });
+                }
+
+                // Lush translucent nebula gas clouds
+                const palettes = [
+                    { r: 138, g: 43, b: 226 },  // Cosmic Violet
+                    { r: 0, g: 188, b: 212 },   // Cyan Teal
+                    { r: 216, g: 27, b: 96 },   // Deep Magenta
+                    { r: 48, g: 79, b: 254 },   // Royal Indigo
+                    { r: 156, g: 39, b: 176 }   // Orchid Purple
+                ];
+
+                for (let i = 0; i < 34; i++) {
+                    const col = palettes[i % palettes.length];
+                    nebulaClouds.push({
+                        x: (Math.random() - 0.5) * WORLD_SIZE,
+                        y: (Math.random() - 0.5) * WORLD_SIZE,
+                        radius: 260 + Math.random() * 360,
+                        vx: (Math.random() - 0.5) * 14,
+                        vy: (Math.random() - 0.5) * 14,
+                        color: col,
+                        alpha: 0.14 + Math.random() * 0.14,
+                        pulsePhase: Math.random() * Math.PI * 2
+                    });
+                }
+            }
+
+            // ----------------------------------------------------------------------
+            // 6. GAME ENTITIES (PLAYER, ASTEROIDS, GOLD, PLASMA, ALIENS, LASERS)
+            // ----------------------------------------------------------------------
+            const player = {
+                x: 0,
+                y: 0,
+                vx: 0,
+                vy: 0,
+                angle: -Math.PI / 2,
+                radius: 18,
+                maxSpeed: 370,
+                accel: 540,
+                drag: 0.985,
+                lives: 3,
+                shield: 100,
+                maxShield: 100,
+                invulnTimer: 0,
+                shieldFlashTimer: 0,
+                fireCooldown: 0,
+                thrusting: false,
+                inDenseCloud: false
+            };
+
+            const camera = { x: 0, y: 0 };
+            let goldAsteroids = [];
+            let hazardAsteroids = [];
+            let plasmaBalls = [];
+            let alienShips = [];
+            let projectiles = [];
+            let particles = [];
+            let floatingTexts = [];
+
+            function randRange(min, max) {
+                return min + Math.random() * (max - min);
+            }
+
+            function wrapCoordinate(val) {
+                if (val < -HALF_WORLD) return val + WORLD_SIZE;
+                if (val > HALF_WORLD) return val - WORLD_SIZE;
+                return val;
+            }
+
+            // Shortest wrapped delta between two points in the toroidal sector
+            function wrappedDelta(x1, y1, x2, y2) {
+                let dx = x2 - x1;
+                let dy = y2 - y1;
+                if (dx > HALF_WORLD) dx -= WORLD_SIZE;
+                if (dx < -HALF_WORLD) dx += WORLD_SIZE;
+                if (dy > HALF_WORLD) dy -= WORLD_SIZE;
+                if (dy < -HALF_WORLD) dy += WORLD_SIZE;
+                return { dx, dy, dist: Math.hypot(dx, dy) };
+            }
+
+            function createPolygonVertices(sides, radius, irregularity = 0.28) {
+                const verts = [];
+                for (let i = 0; i < sides; i++) {
+                    const ang = (i / sides) * Math.PI * 2;
+                    const r = radius * (1 - irregularity + Math.random() * irregularity * 2);
+                    verts.push({ x: Math.cos(ang) * r, y: Math.sin(ang) * r });
+                }
+                return verts;
+            }
+
+            function spawnGoldAsteroid(x, y) {
+                const radius = randRange(16, 24);
+                goldAsteroids.push({
+                    x: x !== undefined ? x : randRange(-HALF_WORLD + 120, HALF_WORLD - 120),
+                    y: y !== undefined ? y : randRange(-HALF_WORLD + 120, HALF_WORLD - 120),
+                    vx: randRange(-28, 28),
+                    vy: randRange(-28, 28),
+                    radius,
+                    angle: Math.random() * Math.PI * 2,
+                    rotSpeed: randRange(-1.4, 1.4),
+                    vertices: createPolygonVertices(9, radius, 0.22),
+                    shimmer: Math.random() * Math.PI * 2,
+                    value: 250
+                });
+            }
+
+            function spawnHazardAsteroid(sizeTier = 'large', x, y) {
+                let radius, hp, speed;
+                if (sizeTier === 'large') {
+                    radius = randRange(42, 56);
+                    hp = 3;
+                    speed = randRange(25, 55);
+                } else if (sizeTier === 'medium') {
+                    radius = randRange(25, 34);
+                    hp = 2;
+                    speed = randRange(45, 85);
+                } else {
+                    radius = randRange(13, 19);
+                    hp = 1;
+                    speed = randRange(70, 120);
+                }
+
+                // Keep initial spawns away from player spawn (0, 0)
+                let sx = x;
+                let sy = y;
+                if (sx === undefined || sy === undefined) {
+                    do {
+                        sx = randRange(-HALF_WORLD + 80, HALF_WORLD - 80);
+                        sy = randRange(-HALF_WORLD + 80, HALF_WORLD - 80);
+                    } while (Math.hypot(sx - player.x, sy - player.y) < 320);
+                }
+
+                const ang = Math.random() * Math.PI * 2;
+                hazardAsteroids.push({
+                    x: sx,
+                    y: sy,
+                    vx: Math.cos(ang) * speed,
+                    vy: Math.sin(ang) * speed,
+                    radius,
+                    sizeTier,
+                    hp,
+                    angle: Math.random() * Math.PI * 2,
+                    rotSpeed: randRange(-1.2, 1.2),
+                    vertices: createPolygonVertices(sizeTier === 'large' ? 12 : 9, radius, 0.3),
+                    hitFlash: 0
+                });
+            }
+
+            function spawnPlasmaBall(x, y) {
+                let sx = x;
+                let sy = y;
+                if (sx === undefined || sy === undefined) {
+                    sx = randRange(-HALF_WORLD + 100, HALF_WORLD - 100);
+                    sy = randRange(-HALF_WORLD + 100, HALF_WORLD - 100);
+                }
+                plasmaBalls.push({
+                    x: sx,
+                    y: sy,
+                    vx: randRange(-22, 22),
+                    vy: randRange(-22, 22),
+                    radius: 14,
+                    pulse: Math.random() * Math.PI * 2,
+                    rechargeAmount: 35
+                });
+            }
+
+            function spawnAlienShip() {
+                let sx, sy;
+                do {
+                    sx = randRange(-HALF_WORLD + 100, HALF_WORLD - 100);
+                    sy = randRange(-HALF_WORLD + 100, HALF_WORLD - 100);
+                } while (Math.hypot(sx - player.x, sy - player.y) < 520);
+
+                alienShips.push({
+                    x: sx,
+                    y: sy,
+                    vx: 0,
+                    vy: 0,
+                    angle: Math.random() * Math.PI * 2,
+                    radius: 19,
+                    hp: 2 + Math.floor(sector / 3),
+                    maxSpeed: 215 + Math.min(sector * 12, 95),
+                    fireCooldown: randRange(1.0, 2.2),
+                    patrolAngle: Math.random() * Math.PI * 2,
+                    hitFlash: 0,
+                    chasing: false
+                });
+            }
+
+            function showBanner(title, sub) {
+                const banner = document.getElementById('sector-banner');
+                document.getElementById('banner-title').textContent = title;
+                document.getElementById('banner-sub').textContent = sub;
+                banner.classList.add('visible');
+                clearTimeout(banner._timer);
+                banner._timer = setTimeout(() => {
+                    banner.classList.remove('visible');
+                }, 2600);
+            }
+
+            function setupSector(secNum) {
+                sector = secNum;
+                goldTarget = 6 + secNum * 2;
+                goldCollected = 0;
+
+                goldAsteroids = [];
+                hazardAsteroids = [];
+                plasmaBalls = [];
+                alienShips = [];
+                projectiles = [];
+
+                // Spawn Gold Asteroids
+                for (let i = 0; i < goldTarget; i++) {
+                    spawnGoldAsteroid();
+                }
+
+                // Spawn Hazard Asteroids of various sizes
+                const largeCount = 8 + secNum * 2;
+                const medCount = 7 + secNum;
+                const smallCount = 6 + secNum;
+                for (let i = 0; i < largeCount; i++) spawnHazardAsteroid('large');
+                for (let i = 0; i < medCount; i++) spawnHazardAsteroid('medium');
+                for (let i = 0; i < smallCount; i++) spawnHazardAsteroid('small');
+
+                // Spawn Glowing Plasma Balls for shield recharge
+                const plasmaCount = 7;
+                for (let i = 0; i < plasmaCount; i++) {
+                    spawnPlasmaBall();
+                }
+
+                // Spawn Hostile Alien Pursuers
+                const alienCount = 2 + secNum;
+                for (let i = 0; i < alienCount; i++) {
+                    spawnAlienShip();
+                }
+
+                updateHUD();
+                showBanner(`SECTOR ${sector}`, `Harvest ${goldTarget} Gold Asteroids`);
+            }
+
+            function startNewGame() {
+                sound.unlock();
+                score = 0;
+                player.x = 0;
+                player.y = 0;
+                player.vx = 0;
+                player.vy = 0;
+                player.angle = -Math.PI / 2;
+                player.lives = 3;
+                player.shield = 100;
+                player.invulnTimer = 2.0;
+                player.shieldFlashTimer = 0;
+
+                camera.x = 0;
+                camera.y = 0;
+                particles = [];
+                floatingTexts = [];
+
+                initBackground();
+                setupSector(1);
+
+                gameState = STATE.PLAYING;
+                document.getElementById('start-screen').classList.add('hidden');
+                document.getElementById('gameover-screen').classList.add('hidden');
+                document.getElementById('pause-screen').classList.add('hidden');
+            }
+
+            function togglePause() {
+                if (gameState === STATE.PLAYING) {
+                    gameState = STATE.PAUSED;
+                    document.getElementById('pause-screen').classList.remove('hidden');
+                } else if (gameState === STATE.PAUSED) {
+                    gameState = STATE.PLAYING;
+                    document.getElementById('pause-screen').classList.add('hidden');
+                    lastTime = performance.now();
+                }
+            }
+
+            // ----------------------------------------------------------------------
+            // 7. PARTICLES & FLOATING FEEDBACK TEXT
+            // ----------------------------------------------------------------------
+            function emitParticles(x, y, count, color, speedMin, speedMax, lifeMin, lifeMax, size = 3) {
+                for (let i = 0; i < count; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const spd = randRange(speedMin, speedMax);
+                    particles.push({
+                        x,
+                        y,
+                        vx: Math.cos(ang) * spd,
+                        vy: Math.sin(ang) * spd,
+                        life: randRange(lifeMin, lifeMax),
+                        maxLife: lifeMax,
+                        color,
+                        size: randRange(size * 0.6, size * 1.4)
+                    });
+                }
+            }
+
+            function addFloatingText(x, y, text, color = '#ffffff') {
+                floatingTexts.push({
+                    x,
+                    y,
+                    text,
+                    color,
+                    life: 1.1
+                });
+            }
+
+            // ----------------------------------------------------------------------
+            // 8. DAMAGE, SHIELD & LIVES SYSTEM
+            // ----------------------------------------------------------------------
+            function damagePlayer(amount) {
+                if (player.invulnTimer > 0 || gameState !== STATE.PLAYING) return;
+
+                if (player.shield > 0) {
+                    player.shield = Math.max(0, player.shield - amount);
+                    player.shieldFlashTimer = 0.45;
+                    player.invulnTimer = 0.65;
+                    screenShake = 8;
+                    sound.playShieldHit();
+                    emitParticles(player.x, player.y, 16, '#4dd0e1', 60, 180, 0.25, 0.55, 3);
+                    addFloatingText(player.x, player.y - 24, `-${amount} SHIELD`, '#4dd0e1');
+                } else {
+                    // Direct hull impact -> lose 1 life
+                    player.lives -= 1;
+                    screenShake = 16;
+                    sound.playExplosion(true);
+                    emitParticles(player.x, player.y, 38, '#ff7043', 50, 260, 0.4, 0.95, 4);
+                    emitParticles(player.x, player.y, 20, '#ffd54f', 40, 200, 0.3, 0.8, 3);
+                    addFloatingText(player.x, player.y - 28, 'HULL BREACH!', '#ff5252');
+
+                    if (player.lives <= 0) {
+                        player.lives = 0;
+                        updateHUD();
+                        triggerGameOver();
+                        return;
+                    } else {
+                        // Respawn in-place with temporary invulnerability and partial emergency shield
+                        player.shield = 60;
+                        player.invulnTimer = 2.6;
+                        player.shieldFlashTimer = 0.8;
+                        player.vx *= 0.25;
+                        player.vy *= 0.25;
+                    }
+                }
+                updateHUD();
+            }
+
+            function triggerGameOver() {
+                gameState = STATE.GAMEOVER;
+                if (score > bestScore) {
+                    bestScore = score;
+                    localStorage.setItem('nebula_prospector_best', String(bestScore));
+                }
+                document.getElementById('final-score').textContent = score.toLocaleString();
+                document.getElementById('best-score').textContent = bestScore.toLocaleString();
+                document.getElementById('final-sector').textContent = sector;
+                document.getElementById('gameover-screen').classList.remove('hidden');
+            }
+
+            function updateHUD() {
+                document.getElementById('hud-score').textContent = score.toLocaleString();
+                document.getElementById('hud-gold').textContent = `${goldCollected} / ${goldTarget}`;
+                document.getElementById('hud-sector').textContent = sector;
+
+                const pct = Math.round((player.shield / player.maxShield) * 100);
+                document.getElementById('hud-shield-pct').textContent = `${pct}%`;
+                const bar = document.getElementById('hud-shield-bar');
+                bar.style.width = `${pct}%`;
+                if (pct <= 30) {
+                    bar.classList.add('low');
+                } else {
+                    bar.classList.remove('low');
+                }
+
+                const lifeIcons = document.querySelectorAll('#hud-lives .life-icon');
+                lifeIcons.forEach((icon, idx) => {
+                    if (idx < player.lives) {
+                        icon.classList.remove('lost');
+                    } else {
+                        icon.classList.add('lost');
+                    }
+                });
+            }
+
+            // ----------------------------------------------------------------------
+            // 9. MAIN SIMULATION UPDATE LOOP
+            // ----------------------------------------------------------------------
+            function update(dt, time) {
+                if (gameState !== STATE.PLAYING) return;
+
+                // Decay screen shake & timers
+                if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 38);
+                if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
+                if (player.shieldFlashTimer > 0) player.shieldFlashTimer = Math.max(0, player.shieldFlashTimer - dt);
+                if (player.fireCooldown > 0) player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+
+                // --- PLAYER MOVEMENT (360-DEGREE FREE-ROAM) ---
+                player.thrusting = false;
+                let thrustPower = 0;
+
+                // 1) Virtual Joystick (Touch)
+                if (Math.hypot(touchState.joyX, touchState.joyY) > 0.14) {
+                    const targetAng = Math.atan2(touchState.joyY, touchState.joyX);
+                    player.angle = targetAng;
+                    thrustPower = Math.min(1, Math.hypot(touchState.joyX, touchState.joyY));
+                    player.thrusting = true;
+                } else {
+                    // 2) Keyboard Controls: Supports both rotational (A/D or Left/Right + W/Up) AND directional 8-way thrust
+                    const up = keys['KeyW'] || keys['ArrowUp'];
+                    const down = keys['KeyS'] || keys['ArrowDown'];
+                    const left = keys['KeyA'] || keys['ArrowLeft'];
+                    const right = keys['KeyD'] || keys['ArrowRight'];
+
+                    if (left) player.angle -= 3.8 * dt;
+                    if (right) player.angle += 3.8 * dt;
+
+                    if (up) {
+                        thrustPower = 1;
+                        player.thrusting = true;
+                    } else if (down) {
+                        thrustPower = -0.55;
+                        player.thrusting = true;
+                    }
+                }
+
+                if (thrustPower !== 0) {
+                    player.vx += Math.cos(player.angle) * player.accel * thrustPower * dt;
+                    player.vy += Math.sin(player.angle) * player.accel * thrustPower * dt;
+
+                    // Thruster exhaust particles
+                    if (thrustPower > 0 && Math.random() < 0.85) {
+                        const exhaustX = player.x - Math.cos(player.angle) * 18;
+                        const exhaustY = player.y - Math.sin(player.angle) * 18;
+                        const spread = randRange(-0.35, 0.35);
+                        const pSpd = randRange(90, 190);
+                        particles.push({
+                            x: exhaustX,
+                            y: exhaustY,
+                            vx: player.vx * 0.3 - Math.cos(player.angle + spread) * pSpd,
+                            vy: player.vy * 0.3 - Math.sin(player.angle + spread) * pSpd,
+                            life: randRange(0.18, 0.34),
+                            maxLife: 0.34,
+                            color: Math.random() < 0.5 ? '#00e5ff' : '#ffab40',
+                            size: randRange(2.2, 4.2)
+                        });
+                    }
+                }
+
+                // Apply space inertia & cap speed
+                player.vx *= Math.pow(player.drag, dt * 60);
+                player.vy *= Math.pow(player.drag, dt * 60);
+                const curSpeed = Math.hypot(player.vx, player.vy);
+                if (curSpeed > player.maxSpeed) {
+                    player.vx = (player.vx / curSpeed) * player.maxSpeed;
+                    player.vy = (player.vy / curSpeed) * player.maxSpeed;
+                }
+
+                player.x = wrapCoordinate(player.x + player.vx * dt);
+                player.y = wrapCoordinate(player.y + player.vy * dt);
+
+                // Smooth camera tracking
+                camera.x = player.x;
+                camera.y = player.y;
+
+                // --- PLAYER LASER FIRING ---
+                const wantsToFire = keys['Space'] || pointer.firing || touchState.firing;
+                if (wantsToFire && player.fireCooldown <= 0) {
+                    // Aim toward mouse cursor if clicking on desktop
+                    if (pointer.firing && !touchState.isTouchDevice) {
+                        const worldMouseX = camera.x + (pointer.x - viewWidth / 2);
+                        const worldMouseY = camera.y + (pointer.y - viewHeight / 2);
+                        player.angle = Math.atan2(worldMouseY - player.y, worldMouseX - player.x);
+                    }
+
+                    player.fireCooldown = 0.22;
+                    const noseX = player.x + Math.cos(player.angle) * 20;
+                    const noseY = player.y + Math.sin(player.angle) * 20;
+                    projectiles.push({
+                        x: noseX,
+                        y: noseY,
+                        vx: player.vx * 0.35 + Math.cos(player.angle) * 680,
+                        vy: player.vy * 0.35 + Math.sin(player.angle) * 680,
+                        life: 1.05,
+                        isAlien: false
+                    });
+                    sound.playLaser(false);
+                }
+
+                // --- UPDATE NEBULA CLOUDS & CHECK DENSE CLOUD IMMERSION ---
+                let insideCloud = false;
+                for (let i = 0; i < nebulaClouds.length; i++) {
+                    const c = nebulaClouds[i];
+                    c.x = wrapCoordinate(c.x + c.vx * dt);
+                    c.y = wrapCoordinate(c.y + c.vy * dt);
+                    const { dist } = wrappedDelta(player.x, player.y, c.x, c.y);
+                    if (dist < c.radius * 0.68) {
+                        insideCloud = true;
+                    }
+                }
+                player.inDenseCloud = insideCloud;
+
+                // --- UPDATE GOLD ASTEROIDS (PRIMARY OBJECTIVE) ---
+                for (let i = goldAsteroids.length - 1; i >= 0; i--) {
+                    const g = goldAsteroids[i];
+                    g.x = wrapCoordinate(g.x + g.vx * dt);
+                    g.y = wrapCoordinate(g.y + g.vy * dt);
+                    g.angle += g.rotSpeed * dt;
+                    g.shimmer += dt * 4;
+
+                    // Subtle golden sparkle emission
+                    if (Math.random() < 0.14) {
+                        emitParticles(g.x + randRange(-10, 10), g.y + randRange(-10, 10), 1, '#ffd54f', 5, 25, 0.3, 0.6, 2);
+                    }
+
+                    const { dx, dy, dist } = wrappedDelta(player.x, player.y, g.x, g.y);
+                    // Gentle magnetic tractor pull when very close
+                    if (dist < 95 && dist > 1) {
+                        g.x -= (dx / dist) * 110 * dt;
+                        g.y -= (dy / dist) * 110 * dt;
+                    }
+
+                    if (dist < player.radius + g.radius + 6) {
+                        goldAsteroids.splice(i, 1);
+                        goldCollected += 1;
+                        score += g.value;
+                        sound.playGoldPickup();
+                        emitParticles(g.x, g.y, 20, '#ffd54f', 40, 160, 0.3, 0.7, 3.5);
+                        addFloatingText(g.x, g.y - 16, `+${g.value} GOLD`, '#ffd54f');
+                        updateHUD();
+
+                        // Check Sector Completion
+                        if (goldCollected >= goldTarget) {
+                            score += 1000 * sector;
+                            setupSector(sector + 1);
+                            return;
+                        }
+                    }
+                }
+
+                // --- UPDATE GLOWING PLASMA BALLS (SHIELD RECHARGE) ---
+                for (let i = plasmaBalls.length - 1; i >= 0; i--) {
+                    const p = plasmaBalls[i];
+                    p.x = wrapCoordinate(p.x + p.vx * dt);
+                    p.y = wrapCoordinate(p.y + p.vy * dt);
+                    p.pulse += dt * 5;
+
+                    const { dist } = wrappedDelta(player.x, player.y, p.x, p.y);
+                    if (dist < player.radius + p.radius + 6) {
+                        plasmaBalls.splice(i, 1);
+                        const prevShield = player.shield;
+                        player.shield = Math.min(player.maxShield, player.shield + p.rechargeAmount);
+                        const gained = Math.round(player.shield - prevShield);
+                        player.shieldFlashTimer = 0.5;
+                        score += 100;
+                        sound.playPlasmaPickup();
+                        emitParticles(p.x, p.y, 22, '#00e5ff', 40, 170, 0.3, 0.7, 3.5);
+                        addFloatingText(p.x, p.y - 16, gained > 0 ? `+${gained}% SHIELD` : 'SHIELD MAX +100', '#00e5ff');
+                        updateHUD();
+
+                        // Respawn a replacement plasma orb elsewhere after a short delay
+                        setTimeout(() => {
+                            if (gameState === STATE.PLAYING && plasmaBalls.length < 7) {
+                                spawnPlasmaBall();
+                            }
+                        }, 4500);
+                    }
+                }
+
+                // --- UPDATE HAZARD ASTEROIDS ---
+                for (let i = hazardAsteroids.length - 1; i >= 0; i--) {
+                    const a = hazardAsteroids[i];
+                    a.x = wrapCoordinate(a.x + a.vx * dt);
+                    a.y = wrapCoordinate(a.y + a.vy * dt);
+                    a.angle += a.rotSpeed * dt;
+                    if (a.hitFlash > 0) a.hitFlash = Math.max(0, a.hitFlash - dt);
+
+                    const { dx, dy, dist } = wrappedDelta(player.x, player.y, a.x, a.y);
+                    if (dist < player.radius + a.radius - 3) {
+                        // Bounce player slightly away from asteroid
+                        if (dist > 0.1) {
+                            player.vx = -(dx / dist) * 210;
+                            player.vy = -(dy / dist) * 210;
+                        }
+                        const dmg = a.sizeTier === 'large' ? 45 : a.sizeTier === 'medium' ? 30 : 20;
+                        damagePlayer(dmg);
+                    }
+                }
+
+                // --- UPDATE ALIEN SHIPS (AI PURSUERS) ---
+                for (let i = alienShips.length - 1; i >= 0; i--) {
+                    const alien = alienShips[i];
+                    if (alien.hitFlash > 0) alien.hitFlash = Math.max(0, alien.hitFlash - dt);
+
+                    const { dx, dy, dist } = wrappedDelta(alien.x, alien.y, player.x, player.y);
+                    const detectRange = player.inDenseCloud ? 520 : 780;
+
+                    if (dist < detectRange) {
+                        alien.chasing = true;
+                        const desiredAngle = Math.atan2(dy, dx);
+                        // Smooth angular turn toward player
+                        let diff = desiredAngle - alien.angle;
+                        while (diff > Math.PI) diff -= Math.PI * 2;
+                        while (diff < -Math.PI) diff += Math.PI * 2;
+                        alien.angle += Math.sign(diff) * Math.min(Math.abs(diff), 3.1 * dt);
+
+                        // Maintain optimal attack distance (follow without ramming directly)
+                        const thrustFactor = dist > 190 ? 1 : 0.25;
+                        alien.vx += Math.cos(alien.angle) * 320 * thrustFactor * dt;
+                        alien.vy += Math.sin(alien.angle) * 320 * thrustFactor * dt;
+
+                        // Fire plasma bolts when aligned and in range
+                        alien.fireCooldown -= dt;
+                        if (alien.fireCooldown <= 0 && dist < 560 && Math.abs(diff) < 0.45) {
+                            alien.fireCooldown = Math.max(1.15, 2.2 - sector * 0.12);
+                            projectiles.push({
+                                x: alien.x + Math.cos(alien.angle) * 20,
+                                y: alien.y + Math.sin(alien.angle) * 20,
+                                vx: Math.cos(alien.angle) * 410,
+                                vy: Math.sin(alien.angle) * 410,
+                                life: 1.5,
+                                isAlien: true
+                            });
+                            sound.playLaser(true);
+                        }
+                    } else {
+                        alien.chasing = false;
+                        alien.patrolAngle += randRange(-0.8, 0.8) * dt;
+                        alien.angle = alien.patrolAngle;
+                        alien.vx += Math.cos(alien.angle) * 140 * dt;
+                        alien.vy += Math.sin(alien.angle) * 140 * dt;
+                    }
+
+                    alien.vx *= Math.pow(0.97, dt * 60);
+                    alien.vy *= Math.pow(0.97, dt * 60);
+                    const aSpd = Math.hypot(alien.vx, alien.vy);
+                    if (aSpd > alien.maxSpeed) {
+                        alien.vx = (alien.vx / aSpd) * alien.maxSpeed;
+                        alien.vy = (alien.vy / aSpd) * alien.maxSpeed;
+                    }
+
+                    alien.x = wrapCoordinate(alien.x + alien.vx * dt);
+                    alien.y = wrapCoordinate(alien.y + alien.vy * dt);
+
+                    // Direct collision with player
+                    if (dist < player.radius + alien.radius) {
+                        damagePlayer(35);
+                        alien.vx = -alien.vx;
+                        alien.vy = -alien.vy;
+                    }
+                }
+
+                // --- UPDATE PROJECTILES & COLLISIONS ---
+                for (let i = projectiles.length - 1; i >= 0; i--) {
+                    const proj = projectiles[i];
+                    proj.x = wrapCoordinate(proj.x + proj.vx * dt);
+                    proj.y = wrapCoordinate(proj.y + proj.vy * dt);
+                    proj.life -= dt;
+
+                    if (proj.life <= 0) {
+                        projectiles.splice(i, 1);
+                        continue;
+                    }
+
+                    if (proj.isAlien) {
+                        // Check hit on player
+                        const { dist } = wrappedDelta(proj.x, proj.y, player.x, player.y);
+                        if (dist < player.radius + 5) {
+                            projectiles.splice(i, 1);
+                            damagePlayer(25);
+                        }
+                    } else {
+                        // Player laser vs Alien Ships
+                        let hitSomething = false;
+                        for (let j = alienShips.length - 1; j >= 0; j--) {
+                            const alien = alienShips[j];
+                            const { dist } = wrappedDelta(proj.x, proj.y, alien.x, alien.y);
+                            if (dist < alien.radius + 6) {
+                                hitSomething = true;
+                                alien.hp -= 1;
+                                alien.hitFlash = 0.15;
+                                emitParticles(proj.x, proj.y, 8, '#ff4081', 40, 140, 0.2, 0.4, 2.5);
+
+                                if (alien.hp <= 0) {
+                                    alienShips.splice(j, 1);
+                                    score += 400;
+                                    sound.playExplosion(false);
+                                    emitParticles(alien.x, alien.y, 26, '#ff4081', 40, 210, 0.3, 0.75, 3.8);
+                                    emitParticles(alien.x, alien.y, 14, '#ffab40', 30, 160, 0.25, 0.6, 3);
+                                    addFloatingText(alien.x, alien.y - 18, '+400 ALIEN', '#ff80ab');
+                                    updateHUD();
+
+                                    // 50% chance to drop a shield-recharging plasma ball
+                                    if (Math.random() < 0.5) {
+                                        spawnPlasmaBall(alien.x, alien.y);
+                                    }
+
+                                    // Reinforce alien patrol after delay so threats remain dynamic
+                                    setTimeout(() => {
+                                        if (gameState === STATE.PLAYING && alienShips.length < 2 + sector) {
+                                            spawnAlienShip();
+                                        }
+                                    }, 6500);
+                                }
+                                break;
+                            }
+                        }
+
+                        if (hitSomething) {
+                            projectiles.splice(i, 1);
+                            continue;
+                        }
+
+                        // Player laser vs Hazard Asteroids
+                        for (let j = hazardAsteroids.length - 1; j >= 0; j--) {
+                            const ast = hazardAsteroids[j];
+                            const { dist } = wrappedDelta(proj.x, proj.y, ast.x, ast.y);
+                            if (dist < ast.radius + 5) {
+                                hitSomething = true;
+                                ast.hp -= 1;
+                                ast.hitFlash = 0.14;
+                                emitParticles(proj.x, proj.y, 7, '#cfd8dc', 30, 120, 0.2, 0.4, 2.5);
+
+                                if (ast.hp <= 0) {
+                                    hazardAsteroids.splice(j, 1);
+                                    sound.playExplosion(ast.sizeTier === 'large');
+                                    emitParticles(ast.x, ast.y, 18, '#b0bec5', 35, 170, 0.25, 0.65, 3.2);
+                                    score += 50;
+                                    updateHUD();
+
+                                    // Split larger asteroids into smaller fragments
+                                    if (ast.sizeTier === 'large') {
+                                        spawnHazardAsteroid('medium', ast.x + 12, ast.y - 10);
+                                        spawnHazardAsteroid('medium', ast.x - 12, ast.y + 10);
+                                    } else if (ast.sizeTier === 'medium') {
+                                        spawnHazardAsteroid('small', ast.x + 8, ast.y);
+                                        spawnHazardAsteroid('small', ast.x - 8, ast.y);
+                                    }
+                                }
+                                break;
+                            }
+                        }
+
+                        if (hitSomething) {
+                            projectiles.splice(i, 1);
+                        }
+                    }
+                }
+
+                // --- UPDATE PARTICLES & FLOATING TEXTS ---
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const pt = particles[i];
+                    pt.x += pt.vx * dt;
+                    pt.y += pt.vy * dt;
+                    pt.life -= dt;
+                    if (pt.life <= 0) particles.splice(i, 1);
+                }
+
+                for (let i = floatingTexts.length - 1; i >= 0; i--) {
+                    const ft = floatingTexts[i];
+                    ft.y -= 34 * dt;
+                    ft.life -= dt;
+                    if (ft.life <= 0) floatingTexts.splice(i, 1);
+                }
+            }
+
+            // ----------------------------------------------------------------------
+            // 10. RENDERING ENGINE (NEBULA, ENTITIES, SHIP, & RADAR)
+            // ----------------------------------------------------------------------
+            function drawWrapped(worldX, worldY, radius, drawFn) {
+                const { dx, dy } = wrappedDelta(camera.x, camera.y, worldX, worldY);
+                const screenX = viewWidth / 2 + dx;
+                const screenY = viewHeight / 2 + dy;
+
+                if (
+                    screenX + radius < -60 ||
+                    screenX - radius > viewWidth + 60 ||
+                    screenY + radius < -60 ||
+                    screenY - radius > viewHeight + 60
+                ) {
+                    return;
+                }
+                drawFn(screenX, screenY);
+            }
+
+            function render(time) {
+                // Deep space background fill
+                ctx.fillStyle = '#050612';
+                ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+                ctx.save();
+                if (screenShake > 0.2) {
+                    ctx.translate(randRange(-screenShake, screenShake), randRange(-screenShake, screenShake));
+                }
+
+                // 1. Parallax Starfield
+                for (let i = 0; i < stars.length; i++) {
+                    const s = stars[i];
+                    let sx = ((s.x - camera.x * s.parallax) % viewWidth + viewWidth) % viewWidth;
+                    let sy = ((s.y - camera.y * s.parallax) % viewHeight + viewHeight) % viewHeight;
+                    const twinkle = 0.65 + 0.35 * Math.sin(time * 0.002 * s.twinkleSpeed + s.phase);
+
+                    ctx.globalAlpha = s.alpha * twinkle;
+                    ctx.fillStyle = s.tint;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy, s.size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                // 2. Nebula Gas Clouds (Additive Cosmic Glow)
+                ctx.save();
+                ctx.globalCompositeOperation = 'screen';
+                for (let i = 0; i < nebulaClouds.length; i++) {
+                    const c = nebulaClouds[i];
+                    drawWrapped(c.x, c.y, c.radius, (sx, sy) => {
+                        const pulse = 1 + 0.06 * Math.sin(time * 0.001 + c.pulsePhase);
+                        const r = c.radius * pulse;
+                        const grad = ctx.createRadialGradient(sx, sy, r * 0.08, sx, sy, r);
+                        grad.addColorStop(0, `rgba(${c.color.r}, ${c.color.g}, ${c.color.b}, ${c.alpha})`);
+                        grad.addColorStop(0.55, `rgba(${c.color.r}, ${c.color.g}, ${c.color.b}, ${c.alpha * 0.45})`);
+                        grad.addColorStop(1, `rgba(${c.color.r}, ${c.color.g}, ${c.color.b}, 0)`);
+
+                        ctx.fillStyle = grad;
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                }
+                ctx.restore();
+
+                // 3. Glowing Plasma Balls (Shield Recharge Orbs)
+                for (let i = 0; i < plasmaBalls.length; i++) {
+                    const p = plasmaBalls[i];
+                    drawWrapped(p.x, p.y, p.radius * 2.5, (sx, sy) => {
+                        const pulseR = p.radius + Math.sin(p.pulse) * 3;
+                        const glow = ctx.createRadialGradient(sx, sy, 2, sx, sy, pulseR * 2.3);
+                        glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+                        glow.addColorStop(0.35, 'rgba(0, 229, 255, 0.75)');
+                        glow.addColorStop(1, 'rgba(124, 77, 255, 0)');
+
+                        ctx.fillStyle = glow;
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, pulseR * 2.3, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.fillStyle = '#e0f7fa';
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, pulseR * 0.48, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                }
+
+                // 4. Valuable Gold Asteroids
+                for (let i = 0; i < goldAsteroids.length; i++) {
+                    const g = goldAsteroids[i];
+                    drawWrapped(g.x, g.y, g.radius * 2, (sx, sy) => {
+                        // Golden aura
+                        const aura = ctx.createRadialGradient(sx, sy, g.radius * 0.3, sx, sy, g.radius * 1.9);
+                        aura.addColorStop(0, 'rgba(255, 213, 79, 0.45)');
+                        aura.addColorStop(1, 'rgba(255, 179, 0, 0)');
+                        ctx.fillStyle = aura;
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, g.radius * 1.9, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.save();
+                        ctx.translate(sx, sy);
+                        ctx.rotate(g.angle);
+
+                        const grad = ctx.createLinearGradient(-g.radius, -g.radius, g.radius, g.radius);
+                        grad.addColorStop(0, '#fff59d');
+                        grad.addColorStop(0.45, '#ffd54f');
+                        grad.addColorStop(1, '#ff8f00');
+
+                        ctx.fillStyle = grad;
+                        ctx.strokeStyle = '#fffde7';
+                        ctx.lineWidth = 1.6;
+                        ctx.beginPath();
+                        g.vertices.forEach((v, idx) => {
+                            if (idx === 0) ctx.moveTo(v.x, v.y);
+                            else ctx.lineTo(v.x, v.y);
+                        });
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+                        ctx.restore();
+                    });
+                }
+
+                // 5. Hazard Asteroids
+                for (let i = 0; i < hazardAsteroids.length; i++) {
+                    const a = hazardAsteroids[i];
+                    drawWrapped(a.x, a.y, a.radius * 1.4, (sx, sy) => {
+                        ctx.save();
+                        ctx.translate(sx, sy);
+                        ctx.rotate(a.angle);
+
+                        ctx.fillStyle = a.hitFlash > 0 ? '#ffffff' : '#37474f';
+                        ctx.strokeStyle = a.hitFlash > 0 ? '#ffffff' : '#78909c';
+                        ctx.lineWidth = 2;
+
+                        ctx.beginPath();
+                        a.vertices.forEach((v, idx) => {
+                            if (idx === 0) ctx.moveTo(v.x, v.y);
+                            else ctx.lineTo(v.x, v.y);
+                        });
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+
+                        // Subtle crater detail
+                        ctx.fillStyle = 'rgba(15, 22, 30, 0.45)';
+                        ctx.beginPath();
+                        ctx.arc(a.radius * 0.25, -a.radius * 0.15, a.radius * 0.22, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    });
+                }
+
+                // 6. Alien Interceptor Ships
+                for (let i = 0; i < alienShips.length; i++) {
+                    const alien = alienShips[i];
+                    drawWrapped(alien.x, alien.y, alien.radius * 2, (sx, sy) => {
+                        ctx.save();
+                        ctx.translate(sx, sy);
+                        ctx.rotate(alien.angle);
+
+                        // Engine glow
+                        ctx.fillStyle = 'rgba(255, 64, 129, 0.35)';
+                        ctx.beginPath();
+                        ctx.arc(-14, 0, 10, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        // Sleek crimson/magenta alien saucer-interceptor hull
+                        ctx.fillStyle = alien.hitFlash > 0 ? '#ffffff' : '#c2185b';
+                        ctx.strokeStyle = '#ff80ab';
+                        ctx.lineWidth = 1.8;
+                        ctx.beginPath();
+                        ctx.moveTo(20, 0);
+                        ctx.lineTo(-10, -15);
+                        ctx.lineTo(-5, 0);
+                        ctx.lineTo(-10, 15);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+
+                        // Glowing alien cockpit core
+                        ctx.fillStyle = alien.chasing ? '#ffea00' : '#00e5ff';
+                        ctx.beginPath();
+                        ctx.arc(3, 0, 4.5, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.restore();
+                    });
+                }
+
+                // 7. Laser & Plasma Projectiles
+                for (let i = 0; i < projectiles.length; i++) {
+                    const proj = projectiles[i];
+                    drawWrapped(proj.x, proj.y, 16, (sx, sy) => {
+                        ctx.save();
+                        ctx.translate(sx, sy);
+                        ctx.rotate(Math.atan2(proj.vy, proj.vx));
+
+                        if (proj.isAlien) {
+                            ctx.fillStyle = '#ff4081';
+                            ctx.shadowColor = '#ff4081';
+                            ctx.shadowBlur = 10;
+                            ctx.beginPath();
+                            ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+                            ctx.fill();
+                        } else {
+                            ctx.fillStyle = '#64ffda';
+                            ctx.shadowColor = '#00e5ff';
+                            ctx.shadowBlur = 10;
+                            ctx.fillRect(-10, -2, 20, 4);
+                        }
+                        ctx.restore();
+                    });
+                }
+
+                // 8. Particles
+                for (let i = 0; i < particles.length; i++) {
+                    const pt = particles[i];
+                    drawWrapped(pt.x, pt.y, 12, (sx, sy) => {
+                        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+                        ctx.fillStyle = pt.color;
+                        ctx.beginPath();
+                        ctx.arc(sx, sy, pt.size, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                }
+                ctx.globalAlpha = 1;
+
+                // 9. Player Starfighter
+                if (gameState !== STATE.GAMEOVER) {
+                    const blinkHide = player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 1;
+                    if (!blinkHide) {
+                        const cx = viewWidth / 2;
+                        const cy = viewHeight / 2;
+
+                        // Atmospheric nebula shimmer when flying inside dense gas clouds
+                        if (player.inDenseCloud) {
+                            const cloudAura = ctx.createRadialGradient(cx, cy, 12, cx, cy, 44);
+                            cloudAura.addColorStop(0, 'rgba(186, 104, 200, 0.24)');
+                            cloudAura.addColorStop(1, 'rgba(186, 104, 200, 0)');
+                            ctx.fillStyle = cloudAura;
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+
+                        ctx.save();
+                        ctx.translate(cx, cy);
+                        ctx.rotate(player.angle);
+
+                        // Thruster flame cone
+                        if (player.thrusting) {
+                            const flameLen = randRange(16, 26);
+                            const flameGrad = ctx.createLinearGradient(-14, 0, -14 - flameLen, 0);
+                            flameGrad.addColorStop(0, '#ffffff');
+                            flameGrad.addColorStop(0.4, '#00e5ff');
+                            flameGrad.addColorStop(1, 'rgba(0, 188, 212, 0)');
+                            ctx.fillStyle = flameGrad;
+                            ctx.beginPath();
+                            ctx.moveTo(-13, -6);
+                            ctx.lineTo(-14 - flameLen, 0);
+                            ctx.lineTo(-13, 6);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+
+                        // Starfighter Wings & Fuselage
+                        ctx.fillStyle = '#eceff1';
+                        ctx.strokeStyle = '#4dd0e1';
+                        ctx.lineWidth = 1.8;
+                        ctx.beginPath();
+                        ctx.moveTo(22, 0);
+                        ctx.lineTo(-14, -15);
+                        ctx.lineTo(-9, -4);
+                        ctx.lineTo(-15, 0);
+                        ctx.lineTo(-9, 4);
+                        ctx.lineTo(-14, 15);
+                        ctx.closePath();
+                        ctx.fill();
+                        ctx.stroke();
+
+                        // Cockpit canopy
+                        ctx.fillStyle = '#00bcd4';
+                        ctx.beginPath();
+                        ctx.ellipse(4, 0, 7, 3.8, 0, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.restore();
+
+                        // Translucent Energy Shield Bubble (visible when hit/recharging or active)
+                        if (player.shield > 0 && (player.shieldFlashTimer > 0 || player.invulnTimer > 0)) {
+                            const shieldAlpha = Math.max(0.25, player.shieldFlashTimer * 1.1);
+                            ctx.strokeStyle = `rgba(100, 255, 218, ${shieldAlpha})`;
+                            ctx.fillStyle = `rgba(0, 229, 255, ${shieldAlpha * 0.25})`;
+                            ctx.lineWidth = 2.2;
+                            ctx.beginPath();
+                            ctx.arc(cx, cy, player.radius + 9, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // 10. Floating Score / Status Callouts
+                ctx.font = '700 13px -apple-system, BlinkMacSystemFont, sans-serif';
+                ctx.textAlign = 'center';
+                for (let i = 0; i < floatingTexts.length; i++) {
+                    const ft = floatingTexts[i];
+                    drawWrapped(ft.x, ft.y, 40, (sx, sy) => {
+                        ctx.globalAlpha = Math.min(1, ft.life * 1.2);
+                        ctx.fillStyle = ft.color;
+                        ctx.fillText(ft.text, sx, sy);
+                    });
+                }
+                ctx.globalAlpha = 1;
+
+                ctx.restore();
+
+                // 11. Render Corner Sector Radar
+                renderRadar();
+            }
+
+            function renderRadar() {
+                const size = radarCanvas.width / dpr;
+                const half = size / 2;
+                const radarRange = 1350; // World units visible on radar
+
+                radarCtx.clearRect(0, 0, size, size);
+
+                // Subtle radar range rings
+                radarCtx.strokeStyle = 'rgba(77, 208, 225, 0.18)';
+                radarCtx.lineWidth = 1;
+                radarCtx.beginPath();
+                radarCtx.arc(half, half, half * 0.5, 0, Math.PI * 2);
+                radarCtx.stroke();
+
+                const plotDot = (wx, wy, color, dotRadius) => {
+                    const { dx, dy, dist } = wrappedDelta(player.x, player.y, wx, wy);
+                    const clampedDist = Math.min(dist, radarRange);
+                    const ang = Math.atan2(dy, dx);
+                    const r = (clampedDist / radarRange) * (half - 7);
+                    const rx = half + Math.cos(ang) * r;
+                    const ry = half + Math.sin(ang) * r;
+
+                    radarCtx.fillStyle = color;
+                    radarCtx.beginPath();
+                    radarCtx.arc(rx, ry, dotRadius, 0, Math.PI * 2);
+                    radarCtx.fill();
+                };
+
+                // Plasma orbs (Cyan)
+                for (let i = 0; i < plasmaBalls.length; i++) {
+                    plotDot(plasmaBalls[i].x, plasmaBalls[i].y, '#00e5ff', 2.2);
+                }
+
+                // Gold asteroids (Bright Gold - pinned to edge if far so player always has direction!)
+                for (let i = 0; i < goldAsteroids.length; i++) {
+                    plotDot(goldAsteroids[i].x, goldAsteroids[i].y, '#ffd54f', 3.0);
+                }
+
+                // Alien pursuers (Crimson/Pink)
+                for (let i = 0; i < alienShips.length; i++) {
+                    plotDot(alienShips[i].x, alienShips[i].y, '#ff4081', 2.7);
+                }
+
+                // Player center marker
+                radarCtx.fillStyle = '#ffffff';
+                radarCtx.beginPath();
+                radarCtx.arc(half, half, 2.8, 0, Math.PI * 2);
+                radarCtx.fill();
+            }
+
+            // ----------------------------------------------------------------------
+            // 11. ANIMATION LOOP & UI BUTTON WIRING
+            // ----------------------------------------------------------------------
+            let lastTime = performance.now();
+
+            function gameLoop(now) {
+                const dt = Math.min((now - lastTime) / 1000, 0.05);
+                lastTime = now;
+
+                update(dt, now);
+                render(now);
+
+                requestAnimationFrame(gameLoop);
+            }
+
+            document.getElementById('btn-start').addEventListener('click', startNewGame);
+            document.getElementById('btn-restart').addEventListener('click', startNewGame);
+            document.getElementById('btn-resume').addEventListener('click', togglePause);
+            document.getElementById('btn-pause').addEventListener('click', () => {
+                sound.unlock();
+                if (gameState === STATE.PLAYING || gameState === STATE.PAUSED) {
+                    togglePause();
+                }
+            });
+
+            document.getElementById('btn-sound').addEventListener('click', (e) => {
+                sound.unlock();
+                const isMuted = sound.toggleMute();
+                e.currentTarget.textContent = isMuted ? '🔇 Muted' : '🔊 Sound';
+            });
+
+            // Initialize ambient background for the start screen
+            initBackground();
+            requestAnimationFrame(gameLoop);
+        })();
+    </script>
+</body>
+</html>
