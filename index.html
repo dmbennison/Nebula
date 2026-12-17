@@ -244,7 +244,7 @@
         /* Shield Bar */
         .shield-container {
             margin-top: 8px;
-            width: 195px;
+            width: 210px;
         }
 
         .shield-header {
@@ -280,7 +280,7 @@
             box-shadow: 0 0 10px rgba(255, 82, 82, 0.7);
         }
 
-        /* Speed & Lives Row */
+        /* Speed, Hostility & Lives Row */
         .bottom-status-row {
             display: flex;
             align-items: center;
@@ -312,6 +312,40 @@
             letter-spacing: 0.8px;
             color: #64ffda;
             font-variant-numeric: tabular-nums;
+        }
+
+        .hostility-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-top: 6px;
+            padding-top: 5px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.9px;
+        }
+
+        .hostility-label {
+            color: #8fa8d6;
+        }
+
+        .hostility-value {
+            color: #ffd54f;
+        }
+
+        .hostility-value.elevated {
+            color: #ffab40;
+        }
+
+        .hostility-value.high {
+            color: #ff6e40;
+            text-shadow: 0 0 8px rgba(255, 110, 64, 0.6);
+        }
+
+        .hostility-value.extreme {
+            color: #ff4081;
+            text-shadow: 0 0 10px rgba(255, 64, 129, 0.75);
         }
 
         /* Top Right Controls & 3D Tactical Radar */
@@ -531,7 +565,7 @@
         }
 
         .modal-card {
-            max-width: 540px;
+            max-width: 560px;
             width: 100%;
             background: linear-gradient(160deg, rgba(16, 22, 48, 0.94), rgba(28, 14, 46, 0.94));
             border: 1px solid rgba(130, 190, 255, 0.35);
@@ -589,6 +623,7 @@
         .dot-plasma { background: #00e5ff; box-shadow: 0 0 8px #00e5ff; }
         .dot-asteroid { background: #90a4ae; border: 1px solid #cfd8dc; }
         .dot-alien { background: #ff4081; box-shadow: 0 0 8px #ff4081; }
+        .dot-mine { background: #ff6d00; border: 2px solid #ff1744; box-shadow: 0 0 9px #ff5252; }
 
         .controls-box {
             background: rgba(8, 12, 28, 0.65);
@@ -651,7 +686,7 @@
         }
 
         @media (max-width: 600px) {
-            .shield-container { width: 150px; }
+            .shield-container { width: 155px; }
             #radar-wrapper { width: 102px; height: 102px; }
             .legend-grid { grid-template-columns: 1fr; }
             .modal-card { padding: 20px 18px; }
@@ -693,7 +728,7 @@
         <!-- Heads-Up Display -->
         <div id="hud">
             <div class="hud-top">
-                <!-- Left Panel: Score, Gold, Shield, Lives & Speed -->
+                <!-- Left Panel: Score, Gold, Shield, Lives, Speed & Hostility -->
                 <div class="hud-panel">
                     <div class="stat-row">
                         <div>
@@ -735,6 +770,12 @@
                             </svg>
                         </div>
                         <div class="speed-readout" id="hud-speed">VEL 0 m/s</div>
+                    </div>
+
+                    <!-- Enemy Hostility Indicator -->
+                    <div class="hostility-row">
+                        <span class="hostility-label">HOSTILITY</span>
+                        <span class="hostility-value" id="hud-hostility">MODERATE</span>
                     </div>
                 </div>
 
@@ -779,7 +820,7 @@
         <div class="overlay-screen" id="start-screen">
             <div class="modal-card">
                 <h1 class="game-title">NEBULA PROSPECTOR 3D</h1>
-                <p class="subtitle">Strap into your first-person starfighter cockpit and navigate luminous 3D cosmic gas clouds. Harvest faceted gold asteroids, recharge shields with plasma orbs, and dogfight alien interceptors.</p>
+                <p class="subtitle">Strap into your first-person starfighter cockpit and navigate luminous 3D cosmic gas clouds. Harvest faceted gold asteroids, recharge shields with plasma orbs, and dogfight increasingly aggressive alien interceptors.</p>
 
                 <div class="legend-grid">
                     <div class="legend-item">
@@ -796,7 +837,11 @@
                     </div>
                     <div class="legend-item">
                         <span class="dot dot-alien"></span>
-                        <span><strong>Alien Fighters:</strong> Track & fire plasma bolts</span>
+                        <span><strong>Alien Fighters:</strong> Grow more hostile & hunt you</span>
+                    </div>
+                    <div class="legend-item" style="grid-column: 1 / -1;">
+                        <span class="dot dot-mine"></span>
+                        <span><strong>Proximity Mines:</strong> Dropped by aliens. Detonate when close — shoot them for +150 bonus!</span>
                     </div>
                 </div>
 
@@ -849,18 +894,27 @@
          * ==========================================================================
          * NEBULA PROSPECTOR 3D - FIRST-PERSON COCKPIT SPACEFLIGHT (THREE.JS)
          * Single-file, zero external textures, Safari & GitHub Pages ready
+         * Enhanced: Progressive Alien Aggression, Proximity Mines, Engine Audio
          * ==========================================================================
          */
         (() => {
             'use strict';
 
             // ----------------------------------------------------------------------
-            // 1. SAFARI-COMPATIBLE PROCEDURAL WEB AUDIO SYNTHESIZER
+            // 1. SAFARI-COMPATIBLE PROCEDURAL WEB AUDIO SYNTHESIZER & ENGINE HUM
             // ----------------------------------------------------------------------
             class SoundEngine {
                 constructor() {
                     this.ctx = null;
                     this.muted = false;
+                    // Continuous engine nodes
+                    this.engineReady = false;
+                    this.engineMasterGain = null;
+                    this.engineOsc1 = null;
+                    this.engineOsc2 = null;
+                    this.engineFilter = null;
+                    this.noiseFilter = null;
+                    this.noiseGain = null;
                 }
 
                 unlock() {
@@ -873,10 +927,120 @@
                     if (this.ctx && this.ctx.state === 'suspended') {
                         this.ctx.resume().catch(() => {});
                     }
+                    if (this.ctx && !this.engineReady) {
+                        this._initEngineLoop();
+                    }
+                }
+
+                /**
+                 * Creates a continuous procedural starfighter engine hum using
+                 * two detuned low oscillators + lowpass-filtered rumble noise.
+                 */
+                _initEngineLoop() {
+                    try {
+                        const ctx = this.ctx;
+                        const now = ctx.currentTime;
+
+                        // Master gain for engine (starts silent)
+                        this.engineMasterGain = ctx.createGain();
+                        this.engineMasterGain.gain.setValueAtTime(0.0001, now);
+                        this.engineMasterGain.connect(ctx.destination);
+
+                        // Tone filter for the harmonic hum
+                        this.engineFilter = ctx.createBiquadFilter();
+                        this.engineFilter.type = 'lowpass';
+                        this.engineFilter.frequency.setValueAtTime(140, now);
+                        this.engineFilter.Q.setValueAtTime(2.5, now);
+                        this.engineFilter.connect(this.engineMasterGain);
+
+                        // Primary sub-hum oscillator
+                        this.engineOsc1 = ctx.createOscillator();
+                        this.engineOsc1.type = 'sawtooth';
+                        this.engineOsc1.frequency.setValueAtTime(52, now);
+                        const osc1Gain = ctx.createGain();
+                        osc1Gain.gain.setValueAtTime(0.45, now);
+                        this.engineOsc1.connect(osc1Gain);
+                        osc1Gain.connect(this.engineFilter);
+
+                        // Secondary slightly detuned harmonic oscillator
+                        this.engineOsc2 = ctx.createOscillator();
+                        this.engineOsc2.type = 'triangle';
+                        this.engineOsc2.frequency.setValueAtTime(104.8, now);
+                        const osc2Gain = ctx.createGain();
+                        osc2Gain.gain.setValueAtTime(0.35, now);
+                        this.engineOsc2.connect(osc2Gain);
+                        osc2Gain.connect(this.engineFilter);
+
+                        // Looping white noise buffer for thruster rumble
+                        const bufLen = ctx.sampleRate * 2;
+                        const noiseBuf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+                        const data = noiseBuf.getChannelData(0);
+                        for (let i = 0; i < bufLen; i++) {
+                            data[i] = Math.random() * 2 - 1;
+                        }
+                        const noiseSrc = ctx.createBufferSource();
+                        noiseSrc.buffer = noiseBuf;
+                        noiseSrc.loop = true;
+
+                        this.noiseFilter = ctx.createBiquadFilter();
+                        this.noiseFilter.type = 'lowpass';
+                        this.noiseFilter.frequency.setValueAtTime(160, now);
+
+                        this.noiseGain = ctx.createGain();
+                        this.noiseGain.gain.setValueAtTime(0.18, now);
+
+                        noiseSrc.connect(this.noiseFilter);
+                        this.noiseFilter.connect(this.noiseGain);
+                        this.noiseGain.connect(this.engineMasterGain);
+
+                        this.engineOsc1.start(now);
+                        this.engineOsc2.start(now);
+                        noiseSrc.start(now);
+                        this.engineReady = true;
+                    } catch (e) {
+                        this.engineReady = false;
+                    }
+                }
+
+                /**
+                 * Dynamically modulates engine pitch, filter cutoff, and gain
+                 * based on current speed ratio (0..1), active thrust, and game state.
+                 */
+                updateEngine(speedRatio, isThrusting, isActive) {
+                    if (!this.engineReady || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const tc = 0.09; // smooth time constant
+
+                    if (this.muted || !isActive) {
+                        this.engineMasterGain.gain.setTargetAtTime(0.0001, now, 0.12);
+                        return;
+                    }
+
+                    const clampedSpeed = Math.max(0, Math.min(1, speedRatio));
+                    const thrustBoost = isThrusting ? 1 : 0;
+
+                    // Base idle hum ramps up smoothly with speed & active thrust
+                    const targetFreq = 46 + clampedSpeed * 58 + thrustBoost * 24;
+                    const targetCutoff = 120 + clampedSpeed * 280 + thrustBoost * 240;
+                    const targetGain = 0.032 + clampedSpeed * 0.055 + thrustBoost * 0.045;
+
+                    const targetNoiseCutoff = 120 + clampedSpeed * 320 + thrustBoost * 360;
+                    const targetNoiseGain = 0.12 + clampedSpeed * 0.22 + thrustBoost * 0.34;
+
+                    this.engineOsc1.frequency.setTargetAtTime(targetFreq, now, tc);
+                    this.engineOsc2.frequency.setTargetAtTime(targetFreq * 2.015, now, tc);
+                    this.engineFilter.frequency.setTargetAtTime(targetCutoff, now, tc);
+                    this.engineMasterGain.gain.setTargetAtTime(targetGain, now, tc);
+
+                    this.noiseFilter.frequency.setTargetAtTime(targetNoiseCutoff, now, tc);
+                    this.noiseGain.gain.setTargetAtTime(targetNoiseGain, now, tc);
                 }
 
                 toggleMute() {
                     this.muted = !this.muted;
+                    if (this.muted && this.engineReady && this.ctx) {
+                        this.engineMasterGain.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.06);
+                    }
                     return this.muted;
                 }
 
@@ -902,6 +1066,25 @@
                     gain.connect(this.ctx.destination);
                     osc.start(now);
                     osc.stop(now + 0.17);
+                }
+
+                playMineBeep(urgency = 0.5) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'sine';
+                    const freq = 660 + urgency * 540;
+                    osc.frequency.setValueAtTime(freq, now);
+                    osc.frequency.exponentialRampToValueAtTime(freq * 0.9, now + 0.06);
+
+                    gain.gain.setValueAtTime(0.055 + urgency * 0.045, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.07);
                 }
 
                 playGoldPickup() {
@@ -1047,13 +1230,13 @@
                 grad.addColorStop(1, outerColor);
                 gctx.fillStyle = grad;
                 gctx.fillRect(0, 0, size, size);
-                const tex = new THREE.CanvasTexture(c);
-                return tex;
+                return new THREE.CanvasTexture(c);
             }
 
             const goldGlowTex = createRadialGlowTexture('rgba(255, 248, 225, 0.95)', 'rgba(255, 213, 79, 0.45)', 'rgba(255, 179, 0, 0)');
             const plasmaGlowTex = createRadialGlowTexture('rgba(255, 255, 255, 1)', 'rgba(0, 229, 255, 0.65)', 'rgba(124, 77, 255, 0)');
             const alienGlowTex = createRadialGlowTexture('rgba(255, 205, 210, 0.9)', 'rgba(255, 64, 129, 0.45)', 'rgba(194, 24, 91, 0)');
+            const mineGlowTex = createRadialGlowTexture('rgba(255, 224, 130, 0.95)', 'rgba(255, 87, 34, 0.65)', 'rgba(213, 0, 0, 0)');
             const nebulaCloudTex = createRadialGlowTexture('rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)', 256);
 
             // Scene Lighting
@@ -1078,7 +1261,6 @@
             const cockpitGroup = new THREE.Group();
             camera.add(cockpitGroup);
 
-            // Cockpit Materials
             const frameMat = new THREE.MeshStandardMaterial({
                 color: 0x161d33,
                 metalness: 0.78,
@@ -1109,7 +1291,6 @@
             dashMesh.rotation.x = 0.24;
             cockpitGroup.add(dashMesh);
 
-            // Dashboard Cyan Accent Bar & Holoscreen Strips
             const dashTrim = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.025, 0.04), accentTrimMat);
             dashTrim.position.set(0, -0.57, -1.05);
             cockpitGroup.add(dashTrim);
@@ -1136,7 +1317,6 @@
             rightStrut.rotation.set(0.32, 0, 0.34);
             cockpitGroup.add(rightStrut);
 
-            // Glowing Inner Strut Strips
             const strutGlowGeo = new THREE.CylinderGeometry(0.008, 0.008, 1.9, 6);
             const leftStrutGlow = new THREE.Mesh(strutGlowGeo, accentTrimMat);
             leftStrutGlow.position.set(-1.07, 0.12, -1.11);
@@ -1148,12 +1328,11 @@
             rightStrutGlow.rotation.set(0.32, 0, 0.34);
             cockpitGroup.add(rightStrutGlow);
 
-            // Upper Canopy Arch
             const topArch = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.065, 0.09), frameMat);
             topArch.position.set(0, 0.96, -1.32);
             cockpitGroup.add(topArch);
 
-            // Visible Forward Nose Wingtips (for spatial speed & roll reference)
+            // Visible Forward Nose Wingtips
             const wingGeo = new THREE.ConeGeometry(0.24, 1.35, 4);
             const leftNoseWing = new THREE.Mesh(wingGeo, frameMat);
             leftNoseWing.position.set(-1.35, -0.68, -1.85);
@@ -1165,13 +1344,11 @@
             rightNoseWing.rotation.set(-Math.PI / 2, 0, -0.35);
             cockpitGroup.add(rightNoseWing);
 
-            // Subtle Canopy Glass Tint
             const canopyShield = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 2.2, 16, 1, true, -Math.PI * 0.42, Math.PI * 0.84), canopyGlassMat);
             canopyShield.rotation.x = Math.PI / 2;
             canopyShield.position.set(0, 0.1, -1.0);
             cockpitGroup.add(canopyShield);
 
-            // Cockpit Point Light (illuminates dashboard & flashes on shield recharge/damage)
             const cockpitLight = new THREE.PointLight(0x00e5ff, 0.65, 4.5);
             cockpitLight.position.set(0, -0.25, -0.85);
             cockpitGroup.add(cockpitLight);
@@ -1179,8 +1356,10 @@
             // ----------------------------------------------------------------------
             // 4. GAME CONSTANTS & 3D TOROIDAL SECTOR CONFIGURATION
             // ----------------------------------------------------------------------
-            const WORLD_SIZE = 3200; // 3200 x 3200 x 3200 wrapped 3D volume
+            const WORLD_SIZE = 3200;
             const HALF_WORLD = WORLD_SIZE / 2;
+            const MAX_ALIENS = 9;
+            const MAX_MINES = 18;
 
             const STATE = {
                 START: 'start',
@@ -1197,6 +1376,22 @@
             let goldCollected = 0;
             let screenShake = 0;
 
+            /**
+             * Computes a smooth enemy aggression multiplier based on sector
+             * and how much gold the player has harvested in the current sector.
+             */
+            function getAggressionLevel() {
+                const goldProgress = goldTarget > 0 ? (goldCollected / goldTarget) : 0;
+                return (sector - 1) * 1.0 + goldProgress * 0.9;
+            }
+
+            function getHostilityMeta(agg) {
+                if (agg < 0.75) return { label: 'MODERATE', cls: '' };
+                if (agg < 1.8) return { label: 'ELEVATED', cls: 'elevated' };
+                if (agg < 3.2) return { label: 'HIGH', cls: 'high' };
+                return { label: 'EXTREME', cls: 'extreme' };
+            }
+
             function randRange(min, max) {
                 return min + Math.random() * (max - min);
             }
@@ -1207,7 +1402,6 @@
                 return val;
             }
 
-            // Shortest wrapped 3D vector from p1 to p2 inside toroidal cube
             function wrappedDelta3D(p1, p2, outVec) {
                 let dx = p2.x - p1.x;
                 let dy = p2.y - p1.y;
@@ -1221,7 +1415,6 @@
                 return outVec.set(dx, dy, dz);
             }
 
-            // Position a 3D mesh relative to player's wrapped coordinates so objects seamlessly wrap around the cockpit
             const _tmpDelta = new THREE.Vector3();
             function syncMeshToWrappedWorld(mesh, worldPos) {
                 wrappedDelta3D(player.pos, worldPos, _tmpDelta);
@@ -1237,7 +1430,6 @@
             scene.add(nebulaGroup);
 
             function initEnvironment() {
-                // Clear existing stars/clouds
                 starPointsList.forEach(p => scene.remove(p));
                 starPointsList.length = 0;
                 while (nebulaGroup.children.length > 0) {
@@ -1245,7 +1437,6 @@
                 }
                 nebulaClouds.length = 0;
 
-                // Multi-layered 3D Starfield (3 colors/sizes)
                 const starConfigs = [
                     { count: 1400, size: 3.2, color: 0xffffff },
                     { count: 700, size: 4.8, color: 0xb3e5fc },
@@ -1273,15 +1464,7 @@
                     starPointsList.push(pts);
                 });
 
-                // Volumetric-style glowing translucent Nebula Gas Clouds
-                const palette = [
-                    0x8a2be2, // Cosmic Violet
-                    0x00bcd4, // Cyan Teal
-                    0xd81b60, // Deep Magenta
-                    0x304ffe, // Royal Indigo
-                    0x9c27b0  // Orchid Purple
-                ];
-
+                const palette = [0x8a2be2, 0x00bcd4, 0xd81b60, 0x304ffe, 0x9c27b0];
                 for (let i = 0; i < 42; i++) {
                     const col = palette[i % palette.length];
                     const radius = randRange(340, 620);
@@ -1320,7 +1503,7 @@
             // ----------------------------------------------------------------------
             const keys = {};
             const mouseSteer = {
-                x: 0, // -1 to 1 normalized offset from center when not pointer-locked
+                x: 0,
                 y: 0,
                 locked: false,
                 firing: false
@@ -1352,8 +1535,7 @@
                 keys[e.code] = false;
             });
 
-            // Desktop Pointer Lock & Cursor Flight Steering
-            threeCanvas.addEventListener('mousedown', (e) => {
+            threeCanvas.addEventListener('mousedown', () => {
                 if (touchState.isTouchDevice) return;
                 sound.unlock();
                 if (gameState !== STATE.PLAYING) return;
@@ -1378,11 +1560,9 @@
             window.addEventListener('mousemove', (e) => {
                 if (touchState.isTouchDevice || gameState !== STATE.PLAYING) return;
                 if (mouseSteer.locked) {
-                    // Direct angular impulse from pointer-lock delta
                     player.angVel.y -= e.movementX * 0.0022;
                     player.angVel.x -= e.movementY * 0.0022;
                 } else {
-                    // Smooth virtual stick steering relative to screen center
                     const nx = (e.clientX - viewWidth / 2) / (viewWidth * 0.42);
                     const ny = (e.clientY - viewHeight / 2) / (viewHeight * 0.42);
                     mouseSteer.x = Math.max(-1, Math.min(1, nx));
@@ -1390,7 +1570,7 @@
                 }
             });
 
-            // Safari Multi-Touch Virtual Joystick, Thrust & Fire
+            // Safari Multi-Touch Controls
             const joyBase = document.getElementById('joystick-base');
             const joyStick = document.getElementById('joystick-stick');
             const thrustBtn = document.getElementById('thrust-btn');
@@ -1476,13 +1656,13 @@
             });
 
             // ----------------------------------------------------------------------
-            // 7. PLAYER & 3D GAME ENTITIES
+            // 7. PLAYER & 3D GAME ENTITIES (INCLUDING PROXIMITY MINES)
             // ----------------------------------------------------------------------
             const player = {
                 pos: new THREE.Vector3(0, 0, 0),
                 vel: new THREE.Vector3(0, 0, 0),
                 quat: new THREE.Quaternion(),
-                angVel: new THREE.Vector3(0, 0, 0), // pitch (x), yaw (y), roll (z)
+                angVel: new THREE.Vector3(0, 0, 0),
                 radius: 22,
                 maxSpeed: 420,
                 accel: 580,
@@ -1493,7 +1673,6 @@
                 invulnTimer: 0,
                 shieldFlashTimer: 0,
                 fireCooldown: 0,
-                barrelToggle: 1,
                 inDenseCloud: false
             };
 
@@ -1504,16 +1683,15 @@
             let hazardAsteroids = [];
             let plasmaBalls = [];
             let alienShips = [];
+            let proximityMines = [];
             let projectiles = [];
             let particles = [];
             let floatingCallouts = [];
 
-            // Shared Procedural Geometries & Materials
             function createJaggedPolyhedronGeometry(radius, detail, jitter) {
                 const geo = new THREE.IcosahedronGeometry(radius, detail);
                 const posAttr = geo.attributes.position;
                 const v = new THREE.Vector3();
-                // Deterministic vertex displacement based on direction so shared vertices stay welded
                 for (let i = 0; i < posAttr.count; i++) {
                     v.fromBufferAttribute(posAttr, i);
                     const dir = v.clone().normalize();
@@ -1545,9 +1723,7 @@
                 flatShading: true
             });
 
-            const plasmaCoreMat = new THREE.MeshBasicMaterial({
-                color: 0xe0f7fa
-            });
+            const plasmaCoreMat = new THREE.MeshBasicMaterial({ color: 0xe0f7fa });
 
             const alienHullMat = new THREE.MeshStandardMaterial({
                 color: 0xd81b60,
@@ -1558,9 +1734,18 @@
                 flatShading: true
             });
 
-            const alienCockpitMat = new THREE.MeshBasicMaterial({
-                color: 0xffea00
+            const alienCockpitMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
+
+            const mineBodyMat = new THREE.MeshStandardMaterial({
+                color: 0x263238,
+                metalness: 0.85,
+                roughness: 0.35
             });
+
+            // Shared mine geometries
+            const mineCoreGeo = new THREE.SphereGeometry(9.5, 10, 10);
+            const mineSpikeGeo = new THREE.ConeGeometry(2.6, 8, 5);
+            const mineInnerCoreGeo = new THREE.SphereGeometry(4.2, 8, 8);
 
             function clearAllEntities() {
                 while (entitiesGroup.children.length > 0) {
@@ -1570,6 +1755,7 @@
                 hazardAsteroids = [];
                 plasmaBalls = [];
                 alienShips = [];
+                proximityMines = [];
                 projectiles = [];
                 particles = [];
                 floatingCallouts.forEach(fc => fc.el.remove());
@@ -1693,28 +1879,113 @@
                 });
             }
 
+            function spawnProximityMine(worldPos, driftVel) {
+                if (proximityMines.length >= MAX_MINES) return;
+
+                const group = new THREE.Group();
+                const body = new THREE.Mesh(mineCoreGeo, mineBodyMat);
+                group.add(body);
+
+                // 6 spikes around the spherical mine casing
+                const spikeDirs = [
+                    [1, 0, 0], [-1, 0, 0],
+                    [0, 1, 0], [0, -1, 0],
+                    [0, 0, 1], [0, 0, -1]
+                ];
+                spikeDirs.forEach(([x, y, z]) => {
+                    const spike = new THREE.Mesh(mineSpikeGeo, mineBodyMat);
+                    spike.position.set(x * 11, y * 11, z * 11);
+                    const dir = new THREE.Vector3(x, y, z);
+                    spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+                    group.add(spike);
+                });
+
+                const coreMat = new THREE.MeshBasicMaterial({ color: 0xff5722 });
+                const innerCore = new THREE.Mesh(mineInnerCoreGeo, coreMat);
+                group.add(innerCore);
+
+                const glowMat = new THREE.SpriteMaterial({
+                    map: mineGlowTex,
+                    color: 0xff6d00,
+                    transparent: true,
+                    opacity: 0.85,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                const glow = new THREE.Sprite(glowMat);
+                glow.scale.set(42, 42, 1);
+                group.add(glow);
+
+                entitiesGroup.add(group);
+
+                proximityMines.push({
+                    pos: worldPos.clone(),
+                    vel: driftVel ? driftVel.clone().multiplyScalar(0.18) : new THREE.Vector3(randRange(-8, 8), randRange(-8, 8), randRange(-8, 8)),
+                    rotVel: new THREE.Vector3(randRange(-0.9, 0.9), randRange(-0.9, 0.9), randRange(-0.9, 0.9)),
+                    radius: 15,
+                    warningRadius: 270,
+                    detonateRadius: 85,
+                    blastRadius: 145,
+                    pulsePhase: Math.random() * Math.PI * 2,
+                    beepTimer: 0.4,
+                    life: 48, // auto-expire so space doesn't get permanently cluttered
+                    mesh: group,
+                    innerCore,
+                    coreMat,
+                    glow
+                });
+            }
+
+            function detonateMine(index, shotByPlayer = false) {
+                const mine = proximityMines[index];
+                if (!mine) return;
+                const worldPos = mine.mesh.position.clone();
+
+                entitiesGroup.remove(mine.mesh);
+                mine.coreMat.dispose();
+                mine.glow.material.dispose();
+                proximityMines.splice(index, 1);
+
+                sound.playExplosion(true);
+                emitParticles3D(worldPos, 30, 0xff5722, 60, 260, 0.35, 0.9);
+                emitParticles3D(worldPos, 18, 0xffd54f, 40, 210, 0.25, 0.7);
+
+                if (shotByPlayer) {
+                    score += 150;
+                    addFloatingCallout3D(worldPos, '+150 MINE', '#ffab40');
+                    updateHUD();
+                } else {
+                    const dist = worldPos.distanceTo(player.pos);
+                    if (dist < mine.blastRadius) {
+                        const falloff = 1 - Math.min(1, dist / mine.blastRadius) * 0.55;
+                        const dmg = Math.round(40 * falloff);
+                        screenShake = Math.max(screenShake, 0.085);
+                        addFloatingCallout3D(worldPos, 'MINE BLAST!', '#ff5252');
+                        damagePlayer(dmg);
+                    } else {
+                        screenShake = Math.max(screenShake, 0.03);
+                    }
+                }
+            }
+
             function buildAlienMesh() {
                 const group = new THREE.Group();
 
-                // Sleek saucer-interceptor main disc/wing body
                 const hullGeo = new THREE.ConeGeometry(20, 44, 6);
                 hullGeo.rotateX(Math.PI / 2);
                 hullGeo.scale(1.35, 0.42, 1.0);
                 const hull = new THREE.Mesh(hullGeo, alienHullMat.clone());
                 group.add(hull);
 
-                // Swept side blades
                 const wingGeo = new THREE.BoxGeometry(52, 2.5, 12);
                 const wings = new THREE.Mesh(wingGeo, hull.material);
                 wings.position.set(0, 0, -6);
                 group.add(wings);
 
-                // Glowing Alien Sensor Core
                 const core = new THREE.Mesh(new THREE.SphereGeometry(6.5, 10, 10), alienCockpitMat);
                 core.position.set(0, 3.5, 4);
                 group.add(core);
 
-                // Engine Aura Sprite
                 const engineGlow = new THREE.Sprite(new THREE.SpriteMaterial({
                     map: alienGlowTex,
                     color: 0xff4081,
@@ -1749,8 +2020,10 @@
                     quat: new THREE.Quaternion(),
                     radius: 24,
                     hp: 2 + Math.floor(sector / 3),
-                    maxSpeed: 240 + Math.min(sector * 14, 110),
-                    fireCooldown: randRange(1.1, 2.3),
+                    baseMaxSpeed: 245,
+                    fireCooldown: randRange(1.0, 2.1),
+                    mineCooldown: randRange(4.5, 8.5),
+                    strafeDir: Math.random() < 0.5 ? 1 : -1,
                     patrolDir: new THREE.Vector3(randRange(-1, 1), randRange(-1, 1), randRange(-1, 1)).normalize(),
                     hitFlash: 0,
                     chasing: false,
@@ -1821,7 +2094,7 @@
                 clearTimeout(banner._timer);
                 banner._timer = setTimeout(() => {
                     banner.classList.remove('visible');
-                }, 2700);
+                }, 2900);
             }
 
             function setupSector(secNum) {
@@ -1842,11 +2115,12 @@
 
                 for (let i = 0; i < 8; i++) spawnPlasmaBall();
 
-                const alienCount = 2 + secNum;
+                const alienCount = Math.min(MAX_ALIENS, 2 + secNum);
                 for (let i = 0; i < alienCount; i++) spawnAlienShip();
 
                 updateHUD();
-                showBanner(`SECTOR ${sector}`, `Harvest ${goldTarget} Gold Asteroids in 3D Space`);
+                const meta = getHostilityMeta(getAggressionLevel());
+                showBanner(`SECTOR ${sector}`, `Harvest ${goldTarget} Gold • HOSTILITY: ${meta.label}`);
             }
 
             function startNewGame() {
@@ -1878,6 +2152,7 @@
             function togglePause() {
                 if (gameState === STATE.PLAYING) {
                     gameState = STATE.PAUSED;
+                    sound.updateEngine(0, false, false);
                     if (document.pointerLockElement === threeCanvas && document.exitPointerLock) {
                         document.exitPointerLock();
                     }
@@ -1939,6 +2214,7 @@
 
             function triggerGameOver() {
                 gameState = STATE.GAMEOVER;
+                sound.updateEngine(0, false, false);
                 if (document.pointerLockElement === threeCanvas && document.exitPointerLock) {
                     document.exitPointerLock();
                 }
@@ -1967,6 +2243,11 @@
                 lifeIcons.forEach((icon, idx) => {
                     icon.classList.toggle('lost', idx >= player.lives);
                 });
+
+                const hostEl = document.getElementById('hud-hostility');
+                const meta = getHostilityMeta(getAggressionLevel());
+                hostEl.textContent = meta.label;
+                hostEl.className = `hostility-value ${meta.cls}`;
             }
 
             // ----------------------------------------------------------------------
@@ -1982,7 +2263,6 @@
             function firePlayerLasers() {
                 player.fireCooldown = 0.2;
                 const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(player.quat);
-                // Aim convergence point 420 units ahead of cockpit reticle
                 const targetPoint = player.pos.clone().addScaledVector(forward, 420);
 
                 [-1, 1].forEach(side => {
@@ -2013,9 +2293,15 @@
             const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
             const _forward = new THREE.Vector3();
             const _vecToTarget = new THREE.Vector3();
+            const _sideVec = new THREE.Vector3();
 
-            function update(dt, time) {
-                if (gameState !== STATE.PLAYING) return;
+            function update(dt) {
+                if (gameState !== STATE.PLAYING) {
+                    sound.updateEngine(0, false, false);
+                    return;
+                }
+
+                const aggression = getAggressionLevel();
 
                 if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 0.28);
                 if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
@@ -2030,7 +2316,6 @@
                     yawInput = -touchState.joyX * 1.45;
                     pitchInput = -touchState.joyY * 1.35;
                 } else if (!mouseSteer.locked) {
-                    // Deadzone near center reticle so flying straight is effortless
                     const dead = 0.08;
                     if (Math.abs(mouseSteer.x) > dead) {
                         yawInput = -(mouseSteer.x - Math.sign(mouseSteer.x) * dead) * 1.55;
@@ -2040,13 +2325,11 @@
                     }
                 }
 
-                // Keyboard overrides / supplements
                 if (keys['KeyA'] || keys['ArrowLeft']) yawInput += 1.45;
                 if (keys['KeyD'] || keys['ArrowRight']) yawInput -= 1.45;
                 if (keys['KeyQ']) rollInput += 1.85;
                 if (keys['KeyE']) rollInput -= 1.85;
 
-                // Smooth angular velocity damping
                 player.angVel.x = THREE.MathUtils.lerp(player.angVel.x, pitchInput, Math.min(1, dt * 8));
                 player.angVel.y = THREE.MathUtils.lerp(player.angVel.y, yawInput, Math.min(1, dt * 8));
                 player.angVel.z = THREE.MathUtils.lerp(player.angVel.z, rollInput, Math.min(1, dt * 8));
@@ -2074,7 +2357,9 @@
                 player.pos.addScaledVector(player.vel, dt);
                 player.pos.set(wrapCoord(player.pos.x), wrapCoord(player.pos.y), wrapCoord(player.pos.z));
 
-                // Sync 3D Ship Rig & Subtle Cockpit Inertia Sway
+                // Update procedural engine hum based on velocity and active thrust
+                sound.updateEngine(speed / player.maxSpeed, thrust !== 0, true);
+
                 shipRig.position.copy(player.pos);
                 shipRig.quaternion.copy(player.quat);
 
@@ -2100,7 +2385,7 @@
                     firePlayerLasers();
                 }
 
-                // --- 4) UPDATE 3D NEBULA CLOUDS & CLOUD IMMERSION ---
+                // --- 4) UPDATE 3D NEBULA CLOUDS ---
                 let insideCloud = false;
                 for (let i = 0; i < nebulaClouds.length; i++) {
                     const c = nebulaClouds[i];
@@ -2129,7 +2414,6 @@
                     const delta = wrappedDelta3D(player.pos, g.pos, _vecToTarget);
                     const dist = delta.length();
 
-                    // Magnetic tractor pull when close
                     if (dist < 130 && dist > 1) {
                         g.pos.addScaledVector(delta.normalize(), -155 * dt);
                     }
@@ -2212,8 +2496,61 @@
                     }
                 }
 
-                // --- 8) UPDATE ALIEN INTERCEPTOR SHIPS ---
+                // --- 8) UPDATE PROXIMITY MINES ---
+                for (let i = proximityMines.length - 1; i >= 0; i--) {
+                    const mine = proximityMines[i];
+                    mine.life -= dt;
+                    if (mine.life <= 0) {
+                        entitiesGroup.remove(mine.mesh);
+                        mine.coreMat.dispose();
+                        mine.glow.material.dispose();
+                        proximityMines.splice(i, 1);
+                        continue;
+                    }
+
+                    mine.pos.addScaledVector(mine.vel, dt);
+                    mine.pos.set(wrapCoord(mine.pos.x), wrapCoord(mine.pos.y), wrapCoord(mine.pos.z));
+                    mine.mesh.rotation.x += mine.rotVel.x * dt;
+                    mine.mesh.rotation.y += mine.rotVel.y * dt;
+                    mine.mesh.rotation.z += mine.rotVel.z * dt;
+
+                    syncMeshToWrappedWorld(mine.mesh, mine.pos);
+                    const dist = mine.mesh.position.distanceTo(player.pos);
+
+                    let pulseSpeed = 3.2;
+                    if (dist < mine.warningRadius) {
+                        const urgency = 1 - Math.max(0, (dist - mine.detonateRadius) / (mine.warningRadius - mine.detonateRadius));
+                        pulseSpeed = 6 + urgency * 18;
+                        mine.beepTimer -= dt;
+                        if (mine.beepTimer <= 0) {
+                            mine.beepTimer = Math.max(0.14, 0.72 - urgency * 0.56);
+                            sound.playMineBeep(urgency);
+                        }
+                    }
+
+                    mine.pulsePhase += dt * pulseSpeed;
+                    const pNorm = 0.5 + 0.5 * Math.sin(mine.pulsePhase);
+                    const glowScale = 36 + pNorm * (dist < mine.warningRadius ? 32 : 16);
+                    mine.glow.scale.set(glowScale, glowScale, 1);
+                    mine.coreMat.color.setHex(pNorm > 0.5 ? 0xff1744 : 0xff9100);
+
+                    if (dist < mine.detonateRadius) {
+                        detonateMine(i, false);
+                    }
+                }
+
+                // --- 9) UPDATE ALIEN INTERCEPTOR SHIPS (PROGRESSIVE AGGRESSION + MINE LAYING) ---
                 let reticleLocked = false;
+                const baseDetect = player.inDenseCloud ? 620 : 940;
+                const detectRange = baseDetect + Math.min(aggression * 140, 560);
+                const turnRate = 2.5 + Math.min(aggression * 0.65, 3.2);
+                const alienAccel = 340 + Math.min(aggression * 75, 320);
+                const alienMaxSpeed = 240 + Math.min(aggression * 38, 175);
+                const fireRange = 680 + Math.min(aggression * 70, 320);
+                const minFireDelay = Math.max(0.55, 2.2 - aggression * 0.32);
+                const boltSpeed = 480 + Math.min(aggression * 55, 260);
+                const alignTolerance = Math.max(0.76, 0.88 - aggression * 0.02);
+
                 for (let i = alienShips.length - 1; i >= 0; i--) {
                     const alien = alienShips[i];
                     if (alien.hitFlash > 0) {
@@ -2223,31 +2560,36 @@
 
                     const toPlayer = wrappedDelta3D(alien.pos, player.pos, _vecToTarget);
                     const dist = toPlayer.length();
-                    const detectRange = player.inDenseCloud ? 580 : 920;
 
                     if (dist < detectRange && dist > 1) {
                         alien.chasing = true;
                         const desiredDir = toPlayer.clone().normalize();
                         const targetQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), desiredDir);
-                        alien.quat.slerp(targetQuat, Math.min(1, dt * 2.6));
+                        alien.quat.slerp(targetQuat, Math.min(1, dt * turnRate));
 
                         const alienFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(alien.quat);
-                        const thrustFactor = dist > 230 ? 1.0 : 0.25;
-                        alien.vel.addScaledVector(alienFwd, 340 * thrustFactor * dt);
+                        const thrustFactor = dist > 210 ? 1.0 : 0.35;
+                        alien.vel.addScaledVector(alienFwd, alienAccel * thrustFactor * dt);
+
+                        // Dynamic strafing maneuver at elevated aggression
+                        if (dist < 420 && aggression >= 0.6) {
+                            _sideVec.set(1, 0, 0).applyQuaternion(alien.quat);
+                            alien.vel.addScaledVector(_sideVec, alien.strafeDir * (75 + aggression * 28) * dt);
+                        }
 
                         // Fire plasma bolts when aligned
                         alien.fireCooldown -= dt;
                         const alignment = alienFwd.dot(desiredDir);
-                        if (alien.fireCooldown <= 0 && dist < 680 && alignment > 0.88) {
-                            alien.fireCooldown = Math.max(1.2, 2.3 - sector * 0.12);
+                        if (alien.fireCooldown <= 0 && dist < fireRange && alignment > alignTolerance) {
+                            alien.fireCooldown = minFireDelay + randRange(0, 0.35);
                             const boltMesh = new THREE.Mesh(alienLaserGeo, alienLaserMat);
                             const boltSpawn = alien.pos.clone().addScaledVector(alienFwd, 24);
                             entitiesGroup.add(boltMesh);
 
                             projectiles.push({
                                 pos: boltSpawn,
-                                vel: alienFwd.multiplyScalar(480),
-                                life: 1.65,
+                                vel: alienFwd.multiplyScalar(boltSpeed),
+                                life: 1.75,
                                 isAlien: true,
                                 mesh: boltMesh
                             });
@@ -2256,14 +2598,25 @@
                     } else {
                         alien.chasing = false;
                         const targetQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), alien.patrolDir);
-                        alien.quat.slerp(targetQuat, Math.min(1, dt * 1.2));
+                        alien.quat.slerp(targetQuat, Math.min(1, dt * 1.3));
                         const alienFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(alien.quat);
-                        alien.vel.addScaledVector(alienFwd, 150 * dt);
+                        alien.vel.addScaledVector(alienFwd, 165 * dt);
+                    }
+
+                    // Periodically drop proximity mines behind the ship
+                    alien.mineCooldown -= dt;
+                    if (alien.mineCooldown <= 0) {
+                        const mineInterval = Math.max(4.5, 11.5 - aggression * 1.4);
+                        alien.mineCooldown = mineInterval + randRange(0, 3.0);
+                        if (proximityMines.length < MAX_MINES && dist < 1100) {
+                            const rearOffset = new THREE.Vector3(0, 0, -32).applyQuaternion(alien.quat);
+                            spawnProximityMine(alien.pos.clone().add(rearOffset), alien.vel);
+                        }
                     }
 
                     alien.vel.multiplyScalar(Math.pow(0.97, dt * 60));
-                    if (alien.vel.length() > alien.maxSpeed) {
-                        alien.vel.normalize().multiplyScalar(alien.maxSpeed);
+                    if (alien.vel.length() > alienMaxSpeed) {
+                        alien.vel.normalize().multiplyScalar(alienMaxSpeed);
                     }
 
                     alien.pos.addScaledVector(alien.vel, dt);
@@ -2271,7 +2624,6 @@
                     alien.mesh.quaternion.copy(alien.quat);
                     syncMeshToWrappedWorld(alien.mesh, alien.pos);
 
-                    // Check if player reticle is aligned with alien ship
                     const toAlien = alien.mesh.position.clone().sub(player.pos);
                     if (toAlien.length() < 850 && toAlien.normalize().dot(_forward) > 0.965) {
                         reticleLocked = true;
@@ -2284,7 +2636,7 @@
                 }
                 document.getElementById('reticle').classList.toggle('locked', reticleLocked);
 
-                // --- 9) UPDATE PROJECTILES & 3D COLLISIONS ---
+                // --- 10) UPDATE PROJECTILES & 3D COLLISIONS ---
                 for (let i = projectiles.length - 1; i >= 0; i--) {
                     const proj = projectiles[i];
                     proj.pos.addScaledVector(proj.vel, dt);
@@ -2307,6 +2659,24 @@
                         }
                     } else {
                         let hit = false;
+
+                        // Check vs Proximity Mines (shoot to safely detonate for +150)
+                        for (let j = proximityMines.length - 1; j >= 0; j--) {
+                            const mine = proximityMines[j];
+                            if (proj.mesh.position.distanceTo(mine.mesh.position) < mine.radius + 10) {
+                                hit = true;
+                                triggerHitMarker();
+                                detonateMine(j, true);
+                                break;
+                            }
+                        }
+
+                        if (hit) {
+                            entitiesGroup.remove(proj.mesh);
+                            projectiles.splice(i, 1);
+                            continue;
+                        }
+
                         // Check vs Alien Ships
                         for (let j = alienShips.length - 1; j >= 0; j--) {
                             const alien = alienShips[j];
@@ -2331,7 +2701,8 @@
                                         spawnPlasmaBall(alien.pos);
                                     }
                                     setTimeout(() => {
-                                        if (gameState === STATE.PLAYING && alienShips.length < 2 + sector) {
+                                        const desiredCap = Math.min(MAX_ALIENS, 2 + sector);
+                                        if (gameState === STATE.PLAYING && alienShips.length < desiredCap) {
                                             spawnAlienShip();
                                         }
                                     }, 6500);
@@ -2383,7 +2754,7 @@
                     }
                 }
 
-                // --- 10) UPDATE 3D PARTICLES & FLOATING HUD CALLOUTS ---
+                // --- 11) UPDATE 3D PARTICLES & FLOATING HUD CALLOUTS ---
                 for (let i = particles.length - 1; i >= 0; i--) {
                     const pt = particles[i];
                     pt.pos.addScaledVector(pt.vel, dt);
@@ -2433,7 +2804,6 @@
 
                 radarCtx.clearRect(0, 0, size, size);
 
-                // Radar Crosshairs & Range Ring
                 radarCtx.strokeStyle = 'rgba(77, 208, 225, 0.2)';
                 radarCtx.lineWidth = 1;
                 radarCtx.beginPath();
@@ -2447,7 +2817,6 @@
                 radarCtx.lineTo(size - 6, half);
                 radarCtx.stroke();
 
-                // Forward FOV Cone on Radar
                 radarCtx.fillStyle = 'rgba(100, 255, 218, 0.08)';
                 radarCtx.beginPath();
                 radarCtx.moveTo(half, half);
@@ -2459,18 +2828,16 @@
 
                 const plot3DTarget = (worldPos, color, baseRadius) => {
                     wrappedDelta3D(player.pos, worldPos, _localRel);
-                    // Transform into cockpit-local coordinates (-Z = forward, +X = right, +Y = up)
                     _localRel.applyQuaternion(_invPlayerQuat);
 
                     const planarDist = Math.hypot(_localRel.x, _localRel.z);
                     const totalDist = _localRel.length();
                     const clampedDist = Math.min(planarDist, radarRange);
-                    const angle = Math.atan2(_localRel.z, _localRel.x); // -PI/2 is straight ahead (-Z)
+                    const angle = Math.atan2(_localRel.z, _localRel.x);
                     const r = (clampedDist / radarRange) * (half - 9);
                     const rx = half + Math.cos(angle) * r;
                     const ry = half + Math.sin(angle) * r;
 
-                    // Elevation indicator (above or below ship nose)
                     const elevRatio = Math.max(-1, Math.min(1, _localRel.y / Math.max(120, totalDist)));
                     const dotR = baseRadius * (1 + elevRatio * 0.25);
 
@@ -2479,18 +2846,15 @@
                     radarCtx.arc(rx, ry, dotR, 0, Math.PI * 2);
                     radarCtx.fill();
 
-                    // Draw small elevation tick above/below blip if target is significantly above or below
                     if (Math.abs(_localRel.y) > 90) {
                         radarCtx.strokeStyle = color;
                         radarCtx.lineWidth = 1.2;
                         radarCtx.beginPath();
                         if (_localRel.y > 0) {
-                            // Above nose: upward chevron
                             radarCtx.moveTo(rx - 3, ry - dotR - 1.5);
                             radarCtx.lineTo(rx, ry - dotR - 4);
                             radarCtx.lineTo(rx + 3, ry - dotR - 1.5);
                         } else {
-                            // Below nose: downward chevron
                             radarCtx.moveTo(rx - 3, ry + dotR + 1.5);
                             radarCtx.lineTo(rx, ry + dotR + 4);
                             radarCtx.lineTo(rx + 3, ry + dotR + 1.5);
@@ -2501,9 +2865,10 @@
 
                 plasmaBalls.forEach(p => plot3DTarget(p.pos, '#00e5ff', 2.2));
                 goldAsteroids.forEach(g => plot3DTarget(g.pos, '#ffd54f', 3.0));
+                const minePulseColor = (Math.sin(performance.now() * 0.012) > 0) ? '#ff6d00' : '#ff1744';
+                proximityMines.forEach(m => plot3DTarget(m.pos, minePulseColor, 2.2));
                 alienShips.forEach(a => plot3DTarget(a.pos, '#ff4081', 2.7));
 
-                // Player Cockpit Triangle in Center
                 radarCtx.fillStyle = '#ffffff';
                 radarCtx.beginPath();
                 radarCtx.moveTo(half, half - 4.5);
@@ -2512,7 +2877,6 @@
                 radarCtx.closePath();
                 radarCtx.fill();
 
-                // --- Off-Screen HUD Edge Direction Indicators for Gold & Aliens ---
                 edgeContainer.innerHTML = '';
                 if (gameState !== STATE.PLAYING) return;
 
@@ -2524,14 +2888,12 @@
                     wrappedDelta3D(player.pos, worldPos, _localRel);
                     _localRel.applyQuaternion(_invPlayerQuat);
 
-                    // Project to screen or handle behind-camera targets
                     const worldWrapped = player.pos.clone().add(wrappedDelta3D(player.pos, worldPos, new THREE.Vector3()));
                     const projected = worldWrapped.project(camera);
 
                     let sx = (projected.x * 0.5 + 0.5) * viewWidth;
                     let sy = (-projected.y * 0.5 + 0.5) * viewHeight;
 
-                    // If behind camera (_localRel.z > 0), flip vector so arrow points toward turn direction
                     if (_localRel.z > 0) {
                         sx = viewWidth - sx;
                         sy = viewHeight - sy;
@@ -2572,10 +2934,10 @@
                 lastTime = now;
 
                 if (gameState === STATE.START) {
-                    // Gentle ambient drift on start screen
                     shipRig.rotation.y += 0.08 * dt;
+                    sound.updateEngine(0, false, false);
                 } else {
-                    update(dt, now);
+                    update(dt);
                 }
 
                 renderer.render(scene, camera);
