@@ -497,8 +497,899 @@
             transform: translate(0px, 0px);
         }
 
-        #thrust-btn {
+        #thrust-btn, #fire-btn {
             width: 72px;
             height: 72px;
             border-radius: 50%;
-            background: radial-gradient(circle at 30% 30%, rgba(0,
+            border: 2px solid rgba(255, 255, 255, 0.6);
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 12px;
+            letter-spacing: 0.8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        }
+
+        #thrust-btn {
+            background: radial-gradient(circle at 30% 30%, rgba(0, 229, 255, 0.85), rgba(0, 118, 168, 0.9));
+        }
+
+        #fire-btn {
+            width: 84px;
+            height: 84px;
+            background: radial-gradient(circle at 30% 30%, rgba(255, 64, 129, 0.9), rgba(183, 28, 82, 0.95));
+        }
+
+        #thrust-btn.active, #fire-btn.active {
+            transform: scale(0.92);
+            filter: brightness(1.25);
+        }
+
+        /* ==========================================================================
+           START / PAUSE / GAME OVER OVERLAYS
+           ========================================================================== */
+        .modal-overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(4, 5, 15, 0.78);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            padding: 20px;
+        }
+
+        .modal-overlay.hidden {
+            display: none;
+        }
+
+        .modal-card {
+            background: rgba(12, 18, 42, 0.92);
+            border: 1px solid rgba(110, 180, 255, 0.38);
+            border-radius: 20px;
+            padding: 28px 32px;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+            box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+        }
+
+        .modal-card h1 {
+            font-size: 28px;
+            letter-spacing: 2px;
+            color: #64ffda;
+            text-shadow: 0 0 16px rgba(100, 255, 218, 0.45);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+        }
+
+        .modal-card p {
+            font-size: 14px;
+            color: #b8cceb;
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        .primary-btn {
+            background: linear-gradient(135deg, #00bcd4, #64ffda);
+            color: #04101c;
+            border: none;
+            border-radius: 12px;
+            padding: 12px 28px;
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 6px 20px rgba(0, 229, 255, 0.4);
+            transition: transform 0.1s ease, filter 0.15s ease;
+        }
+
+        .primary-btn:hover {
+            filter: brightness(1.1);
+        }
+
+        .primary-btn:active {
+            transform: scale(0.95);
+        }
+
+        .controls-summary {
+            text-align: left;
+            font-size: 12px;
+            color: #9fb3d9;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-bottom: 20px;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="three-canvas"></canvas>
+
+        <!-- Atmospheric Effects -->
+        <div id="cloud-vignette"></div>
+        <div id="shield-flash-overlay"></div>
+
+        <!-- Edge Indicators & Floating Callouts -->
+        <div id="edge-indicators"></div>
+        <div id="floating-layer"></div>
+
+        <!-- Center Aiming Reticle -->
+        <div id="reticle">
+            <div class="reticle-ring"></div>
+            <div class="reticle-dot"></div>
+            <div class="reticle-tick top"></div>
+            <div class="reticle-tick bottom"></div>
+            <div class="reticle-tick left"></div>
+            <div class="reticle-tick right"></div>
+            <svg id="hit-marker" viewBox="0 0 28 28">
+                <line x1="4" y1="4" x2="10" y2="10" stroke="#ffd54f" stroke-width="2.5" stroke-linecap="round"/>
+                <line x1="24" y1="4" x2="18" y2="10" stroke="#ffd54f" stroke-width="2.5" stroke-linecap="round"/>
+                <line x1="4" y1="24" x2="10" y2="18" stroke="#ffd54f" stroke-width="2.5" stroke-linecap="round"/>
+                <line x1="24" y1="24" x2="18" y2="18" stroke="#ffd54f" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+        </div>
+
+        <!-- Sector Notification -->
+        <div id="sector-banner">
+            <h2 id="sector-title">SECTOR 1</h2>
+            <p id="sector-subtitle">Ore Belt Detected</p>
+        </div>
+
+        <!-- HUD -->
+        <div id="hud">
+            <div class="hud-top">
+                <div class="hud-panel">
+                    <div class="stat-row">
+                        <div>
+                            <div class="stat-label">Score</div>
+                            <div class="stat-value" id="score-val">0</div>
+                        </div>
+                        <div>
+                            <div class="stat-label">Ore</div>
+                            <div class="stat-value gold-text" id="ore-val">0</div>
+                        </div>
+                        <div>
+                            <div class="stat-label">Sector</div>
+                            <div class="stat-value" id="sector-val">1</div>
+                        </div>
+                    </div>
+
+                    <div class="shield-container">
+                        <div class="shield-header">
+                            <span>SHIELD</span>
+                            <span id="shield-pct">100%</span>
+                        </div>
+                        <div class="shield-bar-bg">
+                            <div class="shield-bar-fill" id="shield-fill"></div>
+                        </div>
+                    </div>
+
+                    <div class="bottom-status-row">
+                        <div class="lives-row" id="lives-row"></div>
+                        <div class="speed-readout" id="speed-val">0 m/s</div>
+                    </div>
+
+                    <div class="hostility-row">
+                        <span class="hostility-label">HOSTILITY</span>
+                        <span class="hostility-value" id="hostility-val">LOW</span>
+                    </div>
+                </div>
+
+                <div class="hud-top-right">
+                    <div class="icon-btn-group">
+                        <button class="hud-btn" id="pause-btn" type="button">PAUSE</button>
+                        <button class="hud-btn" id="reset-btn" type="button">RESET</button>
+                    </div>
+                    <div id="radar-wrapper">
+                        <canvas id="radar-canvas" width="128" height="128"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div id="flight-hint">
+                <strong>WASD / Arrows:</strong> Steer &nbsp;|&nbsp; <strong>Shift:</strong> Thrust &nbsp;|&nbsp; <strong>Space:</strong> Fire &nbsp;|&nbsp; <strong>P:</strong> Pause
+            </div>
+
+            <!-- Mobile Touch Controls -->
+            <div id="touch-controls">
+                <div class="touch-zone">
+                    <div id="joystick-base">
+                        <div id="joystick-stick"></div>
+                    </div>
+                </div>
+                <div class="right-touch-cluster">
+                    <button id="thrust-btn" type="button">THRUST</button>
+                    <button id="fire-btn" type="button">FIRE</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Start Modal -->
+        <div class="modal-overlay" id="start-modal">
+            <div class="modal-card">
+                <h1>Nebula Prospector 3D</h1>
+                <p>Harvest glowing gold ore crystals and fend off hostile alien drones across deep-space sectors.</p>
+                <div class="controls-summary">
+                    <strong>Desktop:</strong> W/A/S/D or Arrow keys to steer, Shift to thrust, Space to fire laser.<br>
+                    <strong>Mobile/Tablet:</strong> Left joystick to steer, THRUST &amp; FIRE buttons on the right.
+                </div>
+                <button class="primary-btn" id="start-btn" type="button">Launch Mission</button>
+            </div>
+        </div>
+
+        <!-- Pause Modal -->
+        <div class="modal-overlay hidden" id="pause-modal">
+            <div class="modal-card">
+                <h1>Paused</h1>
+                <p>Mission systems on standby.</p>
+                <button class="primary-btn" id="resume-btn" type="button">Resume</button>
+            </div>
+        </div>
+
+        <!-- Game Over Modal -->
+        <div class="modal-overlay hidden" id="gameover-modal">
+            <div class="modal-card">
+                <h1>Ship Lost</h1>
+                <p id="gameover-stats">Final Score: 0 | Ore Collected: 0</p>
+                <button class="primary-btn" id="restart-btn" type="button">Play Again</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // DOM refs
+            const canvas = document.getElementById('three-canvas');
+            const radarCanvas = document.getElementById('radar-canvas');
+            const radarCtx = radarCanvas.getContext('2d');
+
+            const scoreEl = document.getElementById('score-val');
+            const oreEl = document.getElementById('ore-val');
+            const sectorEl = document.getElementById('sector-val');
+            const shieldFill = document.getElementById('shield-fill');
+            const shieldPct = document.getElementById('shield-pct');
+            const livesRow = document.getElementById('lives-row');
+            const speedEl = document.getElementById('speed-val');
+            const hostilityEl = document.getElementById('hostility-val');
+            const shieldFlash = document.getElementById('shield-flash-overlay');
+            const cloudVignette = document.getElementById('cloud-vignette');
+            const reticle = document.getElementById('reticle');
+            const hitMarker = document.getElementById('hit-marker');
+            const edgeIndicators = document.getElementById('edge-indicators');
+            const floatingLayer = document.getElementById('floating-layer');
+            const sectorBanner = document.getElementById('sector-banner');
+            const sectorTitle = document.getElementById('sector-title');
+            const sectorSubtitle = document.getElementById('sector-subtitle');
+
+            const startModal = document.getElementById('start-modal');
+            const pauseModal = document.getElementById('pause-modal');
+            const gameoverModal = document.getElementById('gameover-modal');
+            const gameoverStats = document.getElementById('gameover-stats');
+            const touchControls = document.getElementById('touch-controls');
+            const flightHint = document.getElementById('flight-hint');
+
+            // Detect touch device
+            const isTouchDevice = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+            if (isTouchDevice) {
+                touchControls.style.display = 'flex';
+                flightHint.style.display = 'none';
+            }
+
+            // Three.js Setup
+            const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x04050f);
+            scene.fog = new THREE.FogExp2(0x06081a, 0.0022);
+
+            const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 900);
+
+            // Lights
+            scene.add(new THREE.AmbientLight(0x88aaff, 0.65));
+            const sunLight = new THREE.DirectionalLight(0xffffff, 1.1);
+            sunLight.position.set(120, 160, 80);
+            scene.add(sunLight);
+
+            // Starfield
+            const starCount = 1600;
+            const starPositions = new Float32Array(starCount * 3);
+            for (let i = 0; i < starCount; i++) {
+                starPositions[i * 3] = (Math.random() - 0.5) * 900;
+                starPositions[i * 3 + 1] = (Math.random() - 0.5) * 900;
+                starPositions[i * 3 + 2] = (Math.random() - 0.5) * 900;
+            }
+            const starGeo = new THREE.BufferGeometry();
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+            const starMat = new THREE.PointsMaterial({ color: 0xdbeafe, size: 1.4, transparent: true, opacity: 0.9 });
+            const starField = new THREE.Points(starGeo, starMat);
+            scene.add(starField);
+
+            // Nebula Clouds (ambient decorative spheres)
+            const clouds = [];
+            const cloudGeo = new THREE.SphereGeometry(28, 12, 12);
+            const cloudColors = [0x6b21a8, 0x3b0764, 0x1e3a8a];
+            for (let i = 0; i < 8; i++) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: cloudColors[i % cloudColors.length],
+                    transparent: true,
+                    opacity: 0.12,
+                    depthWrite: false
+                });
+                const mesh = new THREE.Mesh(cloudGeo, mat);
+                mesh.position.set(
+                    (Math.random() - 0.5) * 280,
+                    (Math.random() - 0.5) * 140,
+                    (Math.random() - 0.5) * 280
+                );
+                scene.add(mesh);
+                clouds.push(mesh);
+            }
+
+            // Shared Geometries & Materials
+            const oreGeo = new THREE.OctahedronGeometry(2.2, 0);
+            const oreMat = new THREE.MeshStandardMaterial({
+                color: 0xffd54f,
+                emissive: 0xffa000,
+                emissiveIntensity: 0.55,
+                metalness: 0.7,
+                roughness: 0.2
+            });
+
+            const alienGeo = new THREE.ConeGeometry(2.4, 5.5, 4);
+            alienGeo.rotateX(Math.PI / 2);
+            const alienMat = new THREE.MeshStandardMaterial({
+                color: 0xff4081,
+                emissive: 0xd81b60,
+                emissiveIntensity: 0.5,
+                metalness: 0.4,
+                roughness: 0.35
+            });
+
+            const laserGeo = new THREE.CylinderGeometry(0.18, 0.18, 4.5, 6);
+            laserGeo.rotateX(Math.PI / 2);
+            const laserMat = new THREE.MeshBasicMaterial({ color: 0x64ffda });
+
+            // Game State
+            const state = {
+                mode: 'start', // 'start' | 'playing' | 'paused' | 'gameover'
+                score: 0,
+                ore: 0,
+                sector: 1,
+                shield: 100,
+                lives: 3,
+                speed: 0,
+                yaw: 0,
+                pitch: 0,
+                pos: new THREE.Vector3(0, 0, 0),
+                vel: new THREE.Vector3(0, 0, 0),
+                fireCooldown: 0,
+                invulnTimer: 0,
+                bannerTimer: 0,
+                sectorOreTarget: 5,
+                sectorOreCount: 0
+            };
+
+            const ores = [];
+            const aliens = [];
+            const lasers = [];
+            const callouts = [];
+
+            // Input State
+            const keys = {};
+            const touchInput = { x: 0, y: 0, thrust: false, fire: false };
+
+            window.addEventListener('keydown', (e) => {
+                keys[e.code] = true;
+                if (e.code === 'Space' && state.mode === 'playing') {
+                    e.preventDefault();
+                }
+                if (e.code === 'KeyP' && (state.mode === 'playing' || state.mode === 'paused')) {
+                    togglePause();
+                }
+            });
+            window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+            // Touch Joystick
+            const joyBase = document.getElementById('joystick-base');
+            const joyStick = document.getElementById('joystick-stick');
+            let joyId = null;
+
+            joyBase.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                joyId = e.changedTouches[0].identifier;
+                updateJoystick(e.changedTouches[0]);
+            }, { passive: false });
+
+            window.addEventListener('touchmove', (e) => {
+                if (joyId === null) return;
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === joyId) {
+                        updateJoystick(e.changedTouches[i]);
+                        break;
+                    }
+                }
+            }, { passive: false });
+
+            window.addEventListener('touchend', (e) => {
+                for (let i = 0; i < e.changedTouches.length; i++) {
+                    if (e.changedTouches[i].identifier === joyId) {
+                        joyId = null;
+                        touchInput.x = 0;
+                        touchInput.y = 0;
+                        joyStick.style.transform = 'translate(0px, 0px)';
+                        break;
+                    }
+                }
+            });
+
+            function updateJoystick(touch) {
+                const rect = joyBase.getBoundingClientRect();
+                const cx = rect.left + rect.width / 2;
+                const cy = rect.top + rect.height / 2;
+                const maxR = rect.width * 0.38;
+                let dx = touch.clientX - cx;
+                let dy = touch.clientY - cy;
+                const dist = Math.hypot(dx, dy);
+                if (dist > maxR) {
+                    dx = (dx / dist) * maxR;
+                    dy = (dy / dist) * maxR;
+                }
+                touchInput.x = dx / maxR;
+                touchInput.y = dy / maxR;
+                joyStick.style.transform = `translate(${dx}px, ${dy}px)`;
+            }
+
+            const thrustBtn = document.getElementById('thrust-btn');
+            const fireBtn = document.getElementById('fire-btn');
+
+            thrustBtn.addEventListener('touchstart', (e) => { e.preventDefault(); touchInput.thrust = true; thrustBtn.classList.add('active'); }, { passive: false });
+            thrustBtn.addEventListener('touchend', () => { touchInput.thrust = false; thrustBtn.classList.remove('active'); });
+            fireBtn.addEventListener('touchstart', (e) => { e.preventDefault(); touchInput.fire = true; fireBtn.classList.add('active'); }, { passive: false });
+            fireBtn.addEventListener('touchend', () => { touchInput.fire = false; fireBtn.classList.remove('active'); });
+
+            // UI Helpers
+            function renderLives() {
+                livesRow.innerHTML = '';
+                for (let i = 0; i < 3; i++) {
+                    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                    svg.setAttribute('viewBox', '0 0 24 24');
+                    svg.classList.add('life-icon');
+                    if (i >= state.lives) svg.classList.add('lost');
+                    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                    path.setAttribute('d', 'M12 2L4 20l8-4 8 4L12 2z');
+                    path.setAttribute('fill', '#64ffda');
+                    svg.appendChild(path);
+                    livesRow.appendChild(svg);
+                }
+            }
+
+            function updateHUD() {
+                scoreEl.textContent = state.score;
+                oreEl.textContent = state.ore;
+                sectorEl.textContent = state.sector;
+                const pct = Math.max(0, Math.round(state.shield));
+                shieldPct.textContent = `${pct}%`;
+                shieldFill.style.width = `${pct}%`;
+                shieldFill.classList.toggle('low', pct <= 30);
+                speedEl.textContent = `${Math.round(state.speed)} m/s`;
+
+                let label = 'LOW';
+                hostilityEl.className = 'hostility-value';
+                if (state.sector >= 5) { label = 'EXTREME'; hostilityEl.classList.add('extreme'); }
+                else if (state.sector >= 3) { label = 'HIGH'; hostilityEl.classList.add('high'); }
+                else if (state.sector === 2) { label = 'ELEVATED'; hostilityEl.classList.add('elevated'); }
+                hostilityEl.textContent = label;
+            }
+
+            function showSectorBanner(title, subtitle) {
+                sectorTitle.textContent = title;
+                sectorSubtitle.textContent = subtitle;
+                sectorBanner.classList.add('visible');
+                state.bannerTimer = 2.6;
+            }
+
+            function flashScreen(isDamage) {
+                shieldFlash.classList.toggle('damage', isDamage);
+                shieldFlash.style.opacity = '1';
+                setTimeout(() => { shieldFlash.style.opacity = '0'; }, 160);
+            }
+
+            function showHitMarker() {
+                hitMarker.classList.add('show');
+                setTimeout(() => hitMarker.classList.remove('show'), 110);
+            }
+
+            function spawnCallout(text, color, worldPos) {
+                const el = document.createElement('div');
+                el.className = 'float-callout';
+                el.textContent = text;
+                el.style.color = color;
+                floatingLayer.appendChild(el);
+                callouts.push({ el, pos: worldPos.clone(), life: 1.0 });
+            }
+
+            // Spawners
+            function spawnOre() {
+                const mesh = new THREE.Mesh(oreGeo, oreMat);
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 35 + Math.random() * 110;
+                mesh.position.set(
+                    state.pos.x + Math.cos(angle) * dist,
+                    state.pos.y + (Math.random() - 0.5) * 60,
+                    state.pos.z + Math.sin(angle) * dist
+                );
+                scene.add(mesh);
+                ores.push({ mesh });
+            }
+
+            function spawnAlien() {
+                const mesh = new THREE.Mesh(alienGeo, alienMat);
+                const angle = Math.random() * Math.PI * 2;
+                const dist = 75 + Math.random() * 90;
+                mesh.position.set(
+                    state.pos.x + Math.cos(angle) * dist,
+                    state.pos.y + (Math.random() - 0.5) * 50,
+                    state.pos.z + Math.sin(angle) * dist
+                );
+                scene.add(mesh);
+                aliens.push({ mesh, hp: 1 + Math.floor((state.sector - 1) / 2), speed: 12 + state.sector * 2.5 });
+            }
+
+            function clearEntities() {
+                ores.forEach(o => scene.remove(o.mesh));
+                ores.length = 0;
+                aliens.forEach(a => scene.remove(a.mesh));
+                aliens.length = 0;
+                lasers.forEach(l => scene.remove(l.mesh));
+                lasers.length = 0;
+                callouts.forEach(c => c.el.remove());
+                callouts.length = 0;
+            }
+
+            function populateSector() {
+                const targetOres = 7 + state.sector;
+                while (ores.length < targetOres) spawnOre();
+                const targetAliens = 2 + state.sector;
+                while (aliens.length < targetAliens) spawnAlien();
+            }
+
+            function fireLaser() {
+                if (state.fireCooldown > 0) return;
+                state.fireCooldown = 0.2;
+                const mesh = new THREE.Mesh(laserGeo, laserMat);
+                const dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(state.pitch, state.yaw, 0, 'YXZ')).normalize();
+                mesh.position.copy(state.pos).addScaledVector(dir, 2.5);
+                mesh.quaternion.copy(camera.quaternion);
+                scene.add(mesh);
+                lasers.push({ mesh, dir, life: 2.0 });
+            }
+
+            function resetGame() {
+                clearEntities();
+                state.score = 0;
+                state.ore = 0;
+                state.sector = 1;
+                state.sectorOreCount = 0;
+                state.sectorOreTarget = 5;
+                state.shield = 100;
+                state.lives = 3;
+                state.speed = 0;
+                state.yaw = 0;
+                state.pitch = 0;
+                state.pos.set(0, 0, 0);
+                state.vel.set(0, 0, 0);
+                state.fireCooldown = 0;
+                state.invulnTimer = 0;
+                populateSector();
+                renderLives();
+                updateHUD();
+                showSectorBanner('SECTOR 1', 'Ore Belt Detected');
+            }
+
+            function startGame() {
+                resetGame();
+                state.mode = 'playing';
+                startModal.classList.add('hidden');
+                pauseModal.classList.add('hidden');
+                gameoverModal.classList.add('hidden');
+            }
+
+            function togglePause() {
+                if (state.mode === 'playing') {
+                    state.mode = 'paused';
+                    pauseModal.classList.remove('hidden');
+                } else if (state.mode === 'paused') {
+                    state.mode = 'playing';
+                    pauseModal.classList.add('hidden');
+                }
+            }
+
+            function takeDamage(amount) {
+                if (state.invulnTimer > 0) return;
+                state.shield -= amount;
+                flashScreen(true);
+                if (state.shield <= 0) {
+                    state.lives--;
+                    renderLives();
+                    if (state.lives <= 0) {
+                        state.shield = 0;
+                        state.mode = 'gameover';
+                        gameoverStats.textContent = `Final Score: ${state.score} | Ore Collected: ${state.ore} | Sector: ${state.sector}`;
+                        gameoverModal.classList.remove('hidden');
+                    } else {
+                        state.shield = 100;
+                        state.invulnTimer = 1.6;
+                        showSectorBanner('SHIELD RESTORED', `${state.lives} Lives Remaining`);
+                    }
+                }
+                updateHUD();
+            }
+
+            // Button Listeners
+            document.getElementById('start-btn').addEventListener('click', startGame);
+            document.getElementById('resume-btn').addEventListener('click', togglePause);
+            document.getElementById('restart-btn').addEventListener('click', startGame);
+            document.getElementById('pause-btn').addEventListener('click', togglePause);
+            document.getElementById('reset-btn').addEventListener('click', startGame);
+
+            // Resize Handler
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+
+            // Radar & Edge Indicators
+            const tmpVec = new THREE.Vector3();
+            function drawRadar() {
+                const w = radarCanvas.width;
+                const h = radarCanvas.height;
+                const cx = w / 2;
+                const cy = h / 2;
+                const range = 140;
+
+                radarCtx.clearRect(0, 0, w, h);
+                radarCtx.strokeStyle = 'rgba(77, 208, 225, 0.22)';
+                radarCtx.lineWidth = 1;
+                [22, 42, 60].forEach(r => {
+                    radarCtx.beginPath();
+                    radarCtx.arc(cx, cy, r, 0, Math.PI * 2);
+                    radarCtx.stroke();
+                });
+
+                // Player arrow
+                radarCtx.fillStyle = '#64ffda';
+                radarCtx.beginPath();
+                radarCtx.moveTo(cx, cy - 5);
+                radarCtx.lineTo(cx - 4, cy + 4);
+                radarCtx.lineTo(cx + 4, cy + 4);
+                radarCtx.closePath();
+                radarCtx.fill();
+
+                const cosY = Math.cos(state.yaw);
+                const sinY = Math.sin(state.yaw);
+
+                const plot = (pos, color) => {
+                    const dx = pos.x - state.pos.x;
+                    const dz = pos.z - state.pos.z;
+                    const rx = dx * cosY - dz * sinY;
+                    const rz = dx * sinY + dz * cosY;
+                    const dist = Math.hypot(rx, rz);
+                    const scale = Math.min(dist, range) / range;
+                    const ang = Math.atan2(rz, rx);
+                    const px = cx + Math.cos(ang) * scale * 58;
+                    const py = cy + Math.sin(ang) * scale * 58;
+                    radarCtx.fillStyle = color;
+                    radarCtx.beginPath();
+                    radarCtx.arc(px, py, 3, 0, Math.PI * 2);
+                    radarCtx.fill();
+                };
+
+                ores.forEach(o => plot(o.mesh.position, '#ffd54f'));
+                aliens.forEach(a => plot(a.mesh.position, '#ff4081'));
+            }
+
+            function updateEdgeIndicators() {
+                edgeIndicators.innerHTML = '';
+                const hw = window.innerWidth / 2;
+                const hh = window.innerHeight / 2;
+                let locked = false;
+
+                const checkTarget = (pos, isAlien) => {
+                    tmpVec.copy(pos).project(camera);
+                    const inFront = tmpVec.z < 1;
+                    if (inFront && Math.abs(tmpVec.x) < 0.08 && Math.abs(tmpVec.y) < 0.08 && isAlien) {
+                        locked = true;
+                    }
+                    if (!inFront || Math.abs(tmpVec.x) > 0.96 || Math.abs(tmpVec.y) > 0.96) {
+                        let sx = tmpVec.x;
+                        let sy = -tmpVec.y;
+                        if (!inFront) { sx = -sx; sy = -sy; }
+                        const ang = Math.atan2(sy, sx);
+                        const edgeX = hw + Math.cos(ang) * (hw - 28);
+                        const edgeY = hh + Math.sin(ang) * (hh - 28);
+                        const arrow = document.createElement('div');
+                        arrow.className = isAlien ? 'edge-arrow alien' : 'edge-arrow';
+                        arrow.style.left = `${edgeX}px`;
+                        arrow.style.top = `${edgeY}px`;
+                        arrow.style.transform = `translate(-50%, -50%) rotate(${ang + Math.PI / 2}rad)`;
+                        edgeIndicators.appendChild(arrow);
+                    }
+                };
+
+                ores.slice(0, 4).forEach(o => checkTarget(o.mesh.position, false));
+                aliens.forEach(a => checkTarget(a.mesh.position, true));
+                reticle.classList.toggle('locked', locked);
+            }
+
+            // Main Loop
+            let lastTime = performance.now();
+            function animate(now) {
+                requestAnimationFrame(animate);
+                const dt = Math.min((now - lastTime) / 1000, 0.05);
+                lastTime = now;
+
+                if (state.mode === 'playing') {
+                    // Steering
+                    let yawInput = 0;
+                    let pitchInput = 0;
+                    if (keys.KeyA || keys.ArrowLeft) yawInput += 1;
+                    if (keys.KeyD || keys.ArrowRight) yawInput -= 1;
+                    if (keys.KeyW || keys.ArrowUp) pitchInput += 1;
+                    if (keys.KeyS || keys.ArrowDown) pitchInput -= 1;
+                    if (touchInput.x !== 0) yawInput = -touchInput.x;
+                    if (touchInput.y !== 0) pitchInput = -touchInput.y;
+
+                    state.yaw += yawInput * 1.9 * dt;
+                    state.pitch = THREE.MathUtils.clamp(state.pitch + pitchInput * 1.4 * dt, -1.2, 1.2);
+
+                    // Thrust
+                    const thrusting = keys.ShiftLeft || keys.ShiftRight || touchInput.thrust;
+                    const forward = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(state.pitch, state.yaw, 0, 'YXZ')).normalize();
+                    const baseSpeed = thrusting ? 58 : 22;
+                    state.vel.lerp(forward.multiplyScalar(baseSpeed), dt * 3.5);
+                    state.pos.addScaledVector(state.vel, dt);
+                    state.speed = state.vel.length();
+
+                    camera.position.copy(state.pos);
+                    camera.rotation.order = 'YXZ';
+                    camera.rotation.set(state.pitch, state.yaw, 0);
+
+                    // Firing
+                    if (state.fireCooldown > 0) state.fireCooldown -= dt;
+                    if (keys.Space || touchInput.fire) fireLaser();
+
+                    // Timers
+                    if (state.invulnTimer > 0) state.invulnTimer -= dt;
+                    if (state.bannerTimer > 0) {
+                        state.bannerTimer -= dt;
+                        if (state.bannerTimer <= 0) sectorBanner.classList.remove('visible');
+                    }
+                    // Slow shield regen
+                    if (state.shield < 100 && state.invulnTimer <= 0) {
+                        state.shield = Math.min(100, state.shield + dt * 1.5);
+                    }
+
+                    // Cloud vignette
+                    const inCloud = clouds.some(c => c.position.distanceTo(state.pos) < 32);
+                    cloudVignette.classList.toggle('active', inCloud);
+
+                    // Update Ores
+                    for (let i = ores.length - 1; i >= 0; i--) {
+                        const o = ores[i];
+                        o.mesh.rotation.y += dt * 1.6;
+                        o.mesh.rotation.x += dt * 0.8;
+                        if (o.mesh.position.distanceTo(state.pos) < 6.5) {
+                            spawnCallout('+100 ORE', '#ffd54f', o.mesh.position);
+                            scene.remove(o.mesh);
+                            ores.splice(i, 1);
+                            state.ore++;
+                            state.sectorOreCount++;
+                            state.score += 100;
+                            flashScreen(false);
+                            if (state.sectorOreCount >= state.sectorOreTarget) {
+                                state.sector++;
+                                state.sectorOreCount = 0;
+                                state.sectorOreTarget += 2;
+                                showSectorBanner(`SECTOR ${state.sector}`, 'Hostility Increasing');
+                            }
+                            populateSector();
+                        }
+                    }
+
+                    // Update Aliens
+                    for (let i = aliens.length - 1; i >= 0; i--) {
+                        const a = aliens[i];
+                        const toPlayer = new THREE.Vector3().subVectors(state.pos, a.mesh.position);
+                        const dist = toPlayer.length();
+                        if (dist > 0.01) {
+                            toPlayer.normalize();
+                            a.mesh.position.addScaledVector(toPlayer, a.speed * dt);
+                            a.mesh.lookAt(state.pos);
+                        }
+                        if (dist < 5.5) {
+                            takeDamage(28);
+                            scene.remove(a.mesh);
+                            aliens.splice(i, 1);
+                            spawnAlien();
+                        }
+                    }
+
+                    // Update Lasers
+                    for (let i = lasers.length - 1; i >= 0; i--) {
+                        const l = lasers[i];
+                        l.mesh.position.addScaledVector(l.dir, 140 * dt);
+                        l.life -= dt;
+                        let hit = false;
+                        for (let j = aliens.length - 1; j >= 0; j--) {
+                            const a = aliens[j];
+                            if (l.mesh.position.distanceTo(a.mesh.position) < 4.5) {
+                                hit = true;
+                                a.hp--;
+                                showHitMarker();
+                                if (a.hp <= 0) {
+                                    spawnCallout('+250 DRONE', '#ff4081', a.mesh.position);
+                                    scene.remove(a.mesh);
+                                    aliens.splice(j, 1);
+                                    state.score += 250;
+                                    spawnAlien();
+                                }
+                                break;
+                            }
+                        }
+                        if (hit || l.life <= 0) {
+                            scene.remove(l.mesh);
+                            lasers.splice(i, 1);
+                        }
+                    }
+
+                    // Update Floating Callouts
+                    for (let i = callouts.length - 1; i >= 0; i--) {
+                        const c = callouts[i];
+                        c.life -= dt;
+                        c.pos.y += dt * 4;
+                        tmpVec.copy(c.pos).project(camera);
+                        if (tmpVec.z < 1) {
+                            c.el.style.left = `${(tmpVec.x * 0.5 + 0.5) * window.innerWidth}px`;
+                            c.el.style.top = `${(-tmpVec.y * 0.5 + 0.5) * window.innerHeight}px`;
+                            c.el.style.opacity = `${Math.max(0, c.life)}`;
+                        } else {
+                            c.el.style.opacity = '0';
+                        }
+                        if (c.life <= 0) {
+                            c.el.remove();
+                            callouts.splice(i, 1);
+                        }
+                    }
+
+                    updateHUD();
+                    drawRadar();
+                    updateEdgeIndicators();
+                } else {
+                    // Slow ambient camera drift on start/pause screens
+                    starField.rotation.y += dt * 0.02;
+                }
+
+                renderer.render(scene, camera);
+            }
+
+            // Initialize UI and start loop
+            renderLives();
+            updateHUD();
+            requestAnimationFrame(animate);
+        })();
+    </script>
+</body>
+</html>
