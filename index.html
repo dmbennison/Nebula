@@ -83,6 +83,10 @@
             justify-content: center;
         }
 
+        #reticle.hidden {
+            display: none;
+        }
+
         .reticle-ring {
             width: 44px;
             height: 44px;
@@ -616,6 +620,10 @@
 
         .final-stat-box strong { font-size: 24px; color: #ffd54f; }
 
+        @media (orientation: landscape) {
+            #flight-hint { display: none; }
+        }
+
         @media (max-width: 600px) {
             .shield-container { width: 155px; }
             #radar-wrapper { width: 102px; height: 102px; }
@@ -978,11 +986,11 @@
             const mineGlowTex = createRadialGlowTexture('rgba(255, 224, 130, 0.95)', 'rgba(255, 87, 34, 0.65)', 'rgba(213, 0, 0, 0)');
             const nebulaCloudTex = createRadialGlowTexture('rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)', 256);
 
-            scene.add(new THREE.AmbientLight(0x5c6bc0, 1.15));
-            const keyLight = new THREE.DirectionalLight(0xfff8e1, 1.5);
+            scene.add(new THREE.AmbientLight(0x7986cb, 1.35));
+            const keyLight = new THREE.DirectionalLight(0xfff8e1, 1.75);
             keyLight.position.set(600, 900, 500);
             scene.add(keyLight);
-            const rimLight = new THREE.DirectionalLight(0x00e5ff, 0.85);
+            const rimLight = new THREE.DirectionalLight(0x64ffda, 1.15);
             rimLight.position.set(-700, -400, -600);
             scene.add(rimLight);
 
@@ -990,7 +998,6 @@
             const shipRig = new THREE.Group();
             scene.add(shipRig);
 
-            // Dedicated world-space rig for damped chase camera so turns lag smoothly
             const chaseCameraRig = new THREE.Group();
             scene.add(chaseCameraRig);
 
@@ -1003,9 +1010,29 @@
             const chaseShipGroup = new THREE.Group();
             shipRig.add(chaseShipGroup);
 
-            const hullMat = new THREE.MeshStandardMaterial({ color: 0x26324d, metalness: 0.78, roughness: 0.28, flatShading: true });
-            const trimMat = new THREE.MeshStandardMaterial({ color: 0x4dd0e1, emissive: 0x00838f, emissiveIntensity: 0.55, metalness: 0.6, roughness: 0.25 });
-            const canopyMat = new THREE.MeshStandardMaterial({ color: 0x80deea, emissive: 0x006064, emissiveIntensity: 0.4, metalness: 0.9, roughness: 0.12 });
+            // High-contrast titanium-white hull with luminous amber-gold trim & cyan canopy
+            const hullMat = new THREE.MeshStandardMaterial({
+                color: 0xe8f1ff,
+                emissive: 0x1d3557,
+                emissiveIntensity: 0.35,
+                metalness: 0.45,
+                roughness: 0.25,
+                flatShading: true
+            });
+            const trimMat = new THREE.MeshStandardMaterial({
+                color: 0xffca28,
+                emissive: 0xff8f00,
+                emissiveIntensity: 0.85,
+                metalness: 0.65,
+                roughness: 0.2
+            });
+            const canopyMat = new THREE.MeshStandardMaterial({
+                color: 0x00e5ff,
+                emissive: 0x00b8d4,
+                emissiveIntensity: 0.8,
+                metalness: 0.85,
+                roughness: 0.1
+            });
 
             const fuselageGeo = new THREE.ConeGeometry(4.2, 26, 6);
             fuselageGeo.rotateX(-Math.PI / 2);
@@ -1037,17 +1064,17 @@
             const thrusterSprites = [];
             [-4.2, 4.2].forEach(xOff => {
                 const tSprite = new THREE.Sprite(new THREE.SpriteMaterial({
-                    map: plasmaGlowTex, color: 0x00e5ff, transparent: true, opacity: 0.85,
+                    map: plasmaGlowTex, color: 0x00e5ff, transparent: true, opacity: 0.95,
                     blending: THREE.AdditiveBlending, depthWrite: false
                 }));
                 tSprite.position.set(xOff, 0, 13.5);
-                tSprite.scale.set(7.5, 7.5, 1);
+                tSprite.scale.set(8.5, 8.5, 1);
                 chaseShipGroup.add(tSprite);
                 thrusterSprites.push(tSprite);
             });
 
-            const shipLight = new THREE.PointLight(0x00e5ff, 0.85, 95);
-            shipLight.position.set(0, 3, 16);
+            const shipLight = new THREE.PointLight(0x80deea, 1.35, 120);
+            shipLight.position.set(0, 4, 16);
             chaseShipGroup.add(shipLight);
 
             const cockpitGroup = new THREE.Group();
@@ -1096,6 +1123,7 @@
             const _camLookMat = new THREE.Matrix4();
             const _camDesiredQuat = new THREE.Quaternion();
             const _camUp = new THREE.Vector3(0, 1, 0);
+            const reticleEl = document.getElementById('reticle');
 
             function snapChaseCameraToShip() {
                 _camDesiredPos.copy(CAMERA_OFFSET).applyQuaternion(shipRig.quaternion).add(shipRig.position);
@@ -1112,16 +1140,13 @@
                 const isChase = cameraMode === 'chase';
                 chaseShipGroup.visible = isChase;
                 cockpitGroup.visible = !isChase;
+                reticleEl.classList.toggle('hidden', isChase);
 
                 if (isChase) {
-                    if (camera.parent !== chaseCameraRig) {
-                        chaseCameraRig.add(camera);
-                    }
+                    if (camera.parent !== chaseCameraRig) chaseCameraRig.add(camera);
                     if (snap) snapChaseCameraToShip();
                 } else {
-                    if (camera.parent !== shipRig) {
-                        shipRig.add(camera);
-                    }
+                    if (camera.parent !== shipRig) shipRig.add(camera);
                     camera.position.set(0, 0, 0);
                     camera.rotation.set(0, 0, 0);
                 }
@@ -1563,14 +1588,14 @@
                 const ov = document.getElementById('shield-flash-overlay');
                 ov.classList.toggle('damage', isDamage);
                 ov.style.opacity = '1';
-                shipLight.color.setHex(isDamage ? 0xff5252 : 0x00e5ff);
+                shipLight.color.setHex(isDamage ? 0xff5252 : 0x80deea);
                 shipLight.intensity = 2.2;
                 cockpitLight.color.setHex(isDamage ? 0xff5252 : 0x00e5ff);
                 cockpitLight.intensity = 1.8;
                 clearTimeout(ov._t);
                 ov._t = setTimeout(() => {
                     ov.style.opacity = '0';
-                    shipLight.color.setHex(0x00e5ff); shipLight.intensity = 0.85;
+                    shipLight.color.setHex(0x80deea); shipLight.intensity = 1.35;
                     cockpitLight.color.setHex(0x00e5ff); cockpitLight.intensity = 0.65;
                 }, 240);
             }
@@ -1646,7 +1671,7 @@
             }
 
             // 11. UPDATE LOOP
-            const _rotDelta = new THREE.Quaternion(), _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _forward = new THREE.Vector3(), _vecToTarget = new THREE.Vector3(), _sideVec = new THREE.Vector3(), _prevPlayerPos = new THREE.Vector3();
+            const _rotDelta = new THREE.Quaternion(), _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _forward = new THREE.Vector3(), _vecToTarget = new THREE.Vector3(), _sideVec = new THREE.Vector3();
 
             function update(dt) {
                 if (gameState !== STATE.PLAYING) return;
@@ -1686,7 +1711,6 @@
                 const speed = player.vel.length();
                 if (speed > player.maxSpeed) player.vel.multiplyScalar(player.maxSpeed / speed);
 
-                _prevPlayerPos.copy(player.pos);
                 player.pos.addScaledVector(player.vel, dt);
                 const wrappedX = wrapCoord(player.pos.x);
                 const wrappedY = wrapCoord(player.pos.y);
@@ -1704,8 +1728,8 @@
                 if (cameraMode === 'chase') {
                     chaseShipGroup.rotation.z = THREE.MathUtils.lerp(chaseShipGroup.rotation.z, -player.angVel.y * 0.22, dt * 10);
                     chaseShipGroup.rotation.x = THREE.MathUtils.lerp(chaseShipGroup.rotation.x, -player.angVel.x * 0.14, dt * 10);
-                    const tScale = thrust > 0 ? 11.5 + Math.sin(performance.now() * 0.04) * 2.2 : 6.0;
-                    thrusterSprites.forEach(sp => sp.scale.set(tScale * 0.7, tScale * 0.7, 1));
+                    const tScale = thrust > 0 ? 12.5 + Math.sin(performance.now() * 0.04) * 2.4 : 7.0;
+                    thrusterSprites.forEach(sp => sp.scale.set(tScale * 0.75, tScale * 0.75, 1));
 
                     _camDesiredPos.set(
                         CAMERA_OFFSET.x,
@@ -1875,7 +1899,7 @@
                     if (toAlien.length() < 850 && toAlien.normalize().dot(_forward) > 0.965) reticleLocked = true;
                     if (dist < player.radius + alien.radius) { damagePlayer(35); alien.vel.negate(); }
                 }
-                document.getElementById('reticle').classList.toggle('locked', reticleLocked);
+                reticleEl.classList.toggle('locked', reticleLocked);
 
                 for (let i = projectiles.length - 1; i >= 0; i--) {
                     const proj = projectiles[i];
