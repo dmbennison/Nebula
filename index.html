@@ -568,6 +568,7 @@
         .dot-gold { background: #ffd54f; box-shadow: 0 0 8px #ffd54f; }
         .dot-plasma { background: #00e5ff; box-shadow: 0 0 8px #00e5ff; }
         .dot-asteroid { background: #90a4ae; border: 1px solid #cfd8dc; }
+        .dot-mega { background: #37474f; border: 2px solid #ffab40; box-shadow: 0 0 8px rgba(255, 171, 64, 0.55); }
         .dot-alien { background: #ff4081; box-shadow: 0 0 8px #ff4081; }
         .dot-mine { background: #ff6d00; border: 2px solid #ff1744; box-shadow: 0 0 9px #ff5252; }
 
@@ -711,7 +712,7 @@
                         <button class="hud-btn" id="btn-sound" title="Toggle Sound">🔊 Sound</button>
                         <button class="hud-btn" id="btn-pause" title="Pause Game">⏸ Pause</button>
                     </div>
-                    <div id="radar-wrapper" title="3D Tactical Radar (▲ Above / ▼ Below)">
+                    <div id="radar-wrapper" title="3D Tactical Radar">
                         <canvas id="radar-canvas"></canvas>
                     </div>
                 </div>
@@ -745,11 +746,12 @@
                 <p class="subtitle">Pilot your starfighter with a damped chase camera behind and slightly above — or toggle into the cockpit on the fly — as you navigate luminous 3D cosmic gas clouds.</p>
 
                 <div class="legend-grid">
-                    <div class="legend-item"><span class="dot dot-gold"></span><span><strong>Gold Asteroids:</strong> Collect to score & clear sector</span></div>
+                    <div class="legend-item"><span class="dot dot-gold"></span><span><strong>Gold Asteroids:</strong> Collect to score &amp; clear sector</span></div>
                     <div class="legend-item"><span class="dot dot-plasma"></span><span><strong>Plasma Orbs:</strong> Recharges +35% energy shield</span></div>
                     <div class="legend-item"><span class="dot dot-asteroid"></span><span><strong>Drift Asteroids:</strong> Blast apart into fragments</span></div>
-                    <div class="legend-item"><span class="dot dot-alien"></span><span><strong>Alien Fighters:</strong> Grow more hostile & hunt you</span></div>
-                    <div class="legend-item" style="grid-column: 1 / -1;"><span class="dot dot-mine"></span><span><strong>Proximity Mines:</strong> Dropped by aliens. Shoot them for +150 bonus!</span></div>
+                    <div class="legend-item"><span class="dot dot-mega"></span><span><strong>Mega Monoliths:</strong> Indestructible — fly around</span></div>
+                    <div class="legend-item"><span class="dot dot-alien"></span><span><strong>Alien Fighters:</strong> Leave drifting debris on kill</span></div>
+                    <div class="legend-item"><span class="dot dot-mine"></span><span><strong>Proximity Mines:</strong> Shoot for +150 bonus</span></div>
                 </div>
 
                 <div class="controls-box">
@@ -789,7 +791,7 @@
         (() => {
             'use strict';
 
-            // 1. WEB AUDIO SFX (ENGINE NOISE REMOVED)
+            // 1. WEB AUDIO SFX
             class SoundEngine {
                 constructor() {
                     this.ctx = null;
@@ -898,6 +900,22 @@
                     osc.stop(now + 0.24);
                 }
 
+                playDeflect() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(420, now);
+                    osc.frequency.exponentialRampToValueAtTime(160, now + 0.08);
+                    gain.gain.setValueAtTime(0.07, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.095);
+                }
+
                 playExplosion(large = false) {
                     if (this.muted || !this.ctx) return;
                     const now = this.ctx.currentTime;
@@ -932,7 +950,7 @@
             const radarCtx = radarCanvas.getContext('2d');
 
             const scene = new THREE.Scene();
-            scene.fog = new THREE.FogExp2(0x060718, 0.00038);
+            scene.fog = new THREE.FogExp2(0x060718, 0.00036);
 
             const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 4200);
             const renderer = new THREE.WebGLRenderer({
@@ -965,7 +983,7 @@
             window.addEventListener('resize', resizeAll);
             resizeAll();
 
-            function createRadialGlowTexture(innerColor, midColor, outerColor, size = 128) {
+            function createRadialGlowTexture(innerColor, midColor, outerColor, size = 256) {
                 const c = document.createElement('canvas');
                 c.width = size;
                 c.height = size;
@@ -986,11 +1004,11 @@
             const mineGlowTex = createRadialGlowTexture('rgba(255, 224, 130, 0.95)', 'rgba(255, 87, 34, 0.65)', 'rgba(213, 0, 0, 0)');
             const nebulaCloudTex = createRadialGlowTexture('rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)', 256);
 
-            scene.add(new THREE.AmbientLight(0x7986cb, 1.35));
-            const keyLight = new THREE.DirectionalLight(0xfff8e1, 1.75);
+            scene.add(new THREE.AmbientLight(0x7986cb, 1.4));
+            const keyLight = new THREE.DirectionalLight(0xfff8e1, 1.85);
             keyLight.position.set(600, 900, 500);
             scene.add(keyLight);
-            const rimLight = new THREE.DirectionalLight(0x64ffda, 1.15);
+            const rimLight = new THREE.DirectionalLight(0x64ffda, 1.25);
             rimLight.position.set(-700, -400, -600);
             scene.add(rimLight);
 
@@ -1010,53 +1028,59 @@
             const chaseShipGroup = new THREE.Group();
             shipRig.add(chaseShipGroup);
 
-            // High-contrast titanium-white hull with luminous amber-gold trim & cyan canopy
+            // Smooth high-contrast starfighter livery
             const hullMat = new THREE.MeshStandardMaterial({
                 color: 0xe8f1ff,
                 emissive: 0x1d3557,
                 emissiveIntensity: 0.35,
-                metalness: 0.45,
-                roughness: 0.25,
-                flatShading: true
+                metalness: 0.55,
+                roughness: 0.22,
+                flatShading: false
             });
             const trimMat = new THREE.MeshStandardMaterial({
                 color: 0xffca28,
                 emissive: 0xff8f00,
                 emissiveIntensity: 0.85,
-                metalness: 0.65,
-                roughness: 0.2
+                metalness: 0.7,
+                roughness: 0.18,
+                flatShading: false
             });
             const canopyMat = new THREE.MeshStandardMaterial({
                 color: 0x00e5ff,
                 emissive: 0x00b8d4,
-                emissiveIntensity: 0.8,
-                metalness: 0.85,
-                roughness: 0.1
+                emissiveIntensity: 0.85,
+                metalness: 0.9,
+                roughness: 0.08,
+                flatShading: false
             });
 
-            const fuselageGeo = new THREE.ConeGeometry(4.2, 26, 6);
+            const fuselageGeo = new THREE.ConeGeometry(4.2, 26, 24, 2);
             fuselageGeo.rotateX(-Math.PI / 2);
-            fuselageGeo.scale(1.05, 0.58, 1.0);
+            fuselageGeo.scale(1.06, 0.58, 1.0);
             chaseShipGroup.add(new THREE.Mesh(fuselageGeo, hullMat));
 
-            const canopyGeo = new THREE.SphereGeometry(2.3, 10, 8);
-            canopyGeo.scale(0.85, 0.55, 2.1);
+            const canopyGeo = new THREE.SphereGeometry(2.35, 24, 18);
+            canopyGeo.scale(0.86, 0.56, 2.2);
             const canopy = new THREE.Mesh(canopyGeo, canopyMat);
             canopy.position.set(0, 1.55, -2.5);
             chaseShipGroup.add(canopy);
 
-            const wings = new THREE.Mesh(new THREE.BoxGeometry(24, 0.75, 7.5), hullMat);
+            const wingGeo = new THREE.CylinderGeometry(1.1, 1.1, 24, 16);
+            wingGeo.rotateZ(Math.PI / 2);
+            wingGeo.scale(1.0, 0.32, 0.34);
+            const wings = new THREE.Mesh(wingGeo, hullMat);
             wings.position.set(0, -0.35, 3.2);
             chaseShipGroup.add(wings);
 
             [-1, 1].forEach(side => {
-                const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 11, 6), trimMat);
+                const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.9, 11.5, 16), trimMat);
                 pod.rotation.x = Math.PI / 2;
                 pod.position.set(side * 11.8, -0.35, 1.8);
                 chaseShipGroup.add(pod);
 
-                const fin = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.2, 5.5), trimMat);
-                fin.position.set(side * 4.5, 1.9, 8.8);
+                const fin = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.75, 4.8, 14), trimMat);
+                fin.scale.set(0.65, 1.0, 1.35);
+                fin.position.set(side * 4.5, 1.85, 8.8);
                 fin.rotation.z = -side * 0.35;
                 chaseShipGroup.add(fin);
             });
@@ -1103,7 +1127,7 @@
             rightScreen.rotation.set(-0.45, -0.25, 0);
             cockpitGroup.add(rightScreen);
 
-            const strutGeo = new THREE.CylinderGeometry(0.032, 0.052, 2.15, 8);
+            const strutGeo = new THREE.CylinderGeometry(0.032, 0.052, 2.15, 12);
             const leftStrut = new THREE.Mesh(strutGeo, frameMat);
             leftStrut.position.set(-1.12, 0.12, -1.12);
             leftStrut.rotation.set(0.32, 0, -0.34);
@@ -1166,6 +1190,7 @@
             const HALF_WORLD = WORLD_SIZE / 2;
             const MAX_ALIENS = 9;
             const MAX_MINES = 18;
+            const MAX_DEBRIS = 48;
 
             const STATE = { START: 'start', PLAYING: 'playing', PAUSED: 'paused', GAMEOVER: 'gameover' };
             let gameState = STATE.START;
@@ -1341,49 +1366,82 @@
             const player = {
                 pos: new THREE.Vector3(), vel: new THREE.Vector3(), quat: new THREE.Quaternion(), angVel: new THREE.Vector3(),
                 radius: 22, maxSpeed: 420, accel: 580, drag: 0.986, lives: 3, shield: 100, maxShield: 100,
-                invulnTimer: 0, fireCooldown: 0, inDenseCloud: false
+                invulnTimer: 0, fireCooldown: 0, deflectCooldown: 0, inDenseCloud: false
             };
 
             const entitiesGroup = new THREE.Group();
             scene.add(entitiesGroup);
 
-            let goldAsteroids = [], hazardAsteroids = [], plasmaBalls = [], alienShips = [], proximityMines = [], projectiles = [], particles = [], floatingCallouts = [];
+            let goldAsteroids = [], hazardAsteroids = [], megaAsteroids = [], plasmaBalls = [], alienShips = [], proximityMines = [], alienDebris = [], projectiles = [], particles = [], floatingCallouts = [];
 
-            function createJaggedPolyhedronGeometry(radius, detail, jitter) {
-                const geo = new THREE.IcosahedronGeometry(radius, detail);
+            function createSculptedSphereGeometry(radius, detail, jitter) {
+                const geo = new THREE.SphereGeometry(radius, 20 + detail * 8, 16 + detail * 6);
                 const posAttr = geo.attributes.position;
                 const v = new THREE.Vector3();
                 for (let i = 0; i < posAttr.count; i++) {
                     v.fromBufferAttribute(posAttr, i);
                     const dir = v.clone().normalize();
-                    const hash = Math.sin(dir.x * 12.9898 + dir.y * 78.233 + dir.z * 37.719) * 43758.5453;
-                    v.multiplyScalar(1 - jitter + (hash - Math.floor(hash)) * jitter * 2);
+                    const wave =
+                        Math.sin(dir.x * 4.2 + dir.y * 2.9) * 0.5 +
+                        Math.cos(dir.y * 5.1 - dir.z * 3.7) * 0.35 +
+                        Math.sin(dir.z * 6.3 + dir.x * 2.4) * 0.15;
+                    v.multiplyScalar(1 + wave * jitter);
                     posAttr.setXYZ(i, v.x, v.y, v.z);
                 }
                 geo.computeVertexNormals();
                 return geo;
             }
 
-            const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xff8f00, emissiveIntensity: 0.42, metalness: 0.85, roughness: 0.22, flatShading: true });
-            const hazardMat = new THREE.MeshStandardMaterial({ color: 0x546e7a, emissive: 0x102027, emissiveIntensity: 0.2, metalness: 0.15, roughness: 0.88, flatShading: true });
+            const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd54f, emissive: 0xff8f00, emissiveIntensity: 0.42, metalness: 0.85, roughness: 0.22, flatShading: false });
+            const hazardMat = new THREE.MeshStandardMaterial({ color: 0x607d8b, emissive: 0x102027, emissiveIntensity: 0.2, metalness: 0.22, roughness: 0.72, flatShading: false });
+            const megaMat = new THREE.MeshStandardMaterial({ color: 0x2c3545, emissive: 0x121622, emissiveIntensity: 0.35, metalness: 0.45, roughness: 0.65, flatShading: false });
+            const megaBandMat = new THREE.MeshStandardMaterial({ color: 0xffab40, emissive: 0xff6d00, emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.3, flatShading: false });
             const plasmaCoreMat = new THREE.MeshBasicMaterial({ color: 0xe0f7fa });
-            const alienHullMat = new THREE.MeshStandardMaterial({ color: 0xd81b60, emissive: 0x880e4f, emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.25, flatShading: true });
+            const alienHullMat = new THREE.MeshStandardMaterial({ color: 0xd81b60, emissive: 0x880e4f, emissiveIntensity: 0.55, metalness: 0.75, roughness: 0.22, flatShading: false });
             const alienCockpitMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
-            const mineBodyMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.85, roughness: 0.35 });
-            const mineCoreGeo = new THREE.SphereGeometry(9.5, 10, 10);
-            const mineSpikeGeo = new THREE.ConeGeometry(2.6, 8, 5);
-            const mineInnerCoreGeo = new THREE.SphereGeometry(4.2, 8, 8);
+            const mineBodyMat = new THREE.MeshStandardMaterial({ color: 0x263238, metalness: 0.85, roughness: 0.32, flatShading: false });
+            const mineCoreGeo = new THREE.SphereGeometry(9.5, 16, 14);
+            const mineSpikeGeo = new THREE.ConeGeometry(2.6, 8, 10);
+            const mineInnerCoreGeo = new THREE.SphereGeometry(4.2, 12, 10);
 
             function clearAllEntities() {
                 while (entitiesGroup.children.length > 0) entitiesGroup.remove(entitiesGroup.children[0]);
-                goldAsteroids = []; hazardAsteroids = []; plasmaBalls = []; alienShips = []; proximityMines = []; projectiles = []; particles = [];
+                goldAsteroids = []; hazardAsteroids = []; megaAsteroids = []; plasmaBalls = []; alienShips = []; proximityMines = []; alienDebris = []; projectiles = []; particles = [];
                 floatingCallouts.forEach(fc => fc.el.remove()); floatingCallouts = [];
+            }
+
+            function spawnMegaAsteroid() {
+                const radius = randRange(115, 155);
+                const pos = new THREE.Vector3();
+                do {
+                    pos.set(randRange(-HALF_WORLD + 220, HALF_WORLD - 220), randRange(-HALF_WORLD + 220, HALF_WORLD - 220), randRange(-HALF_WORLD + 220, HALF_WORLD - 220));
+                } while (pos.distanceTo(player.pos) < 560);
+
+                const group = new THREE.Group();
+                const body = new THREE.Mesh(createSculptedSphereGeometry(radius, 2, 0.14), megaMat);
+                group.add(body);
+
+                // Subtle glowing equatorial ridge so players immediately read it as an indestructible monolith
+                const ringGeo = new THREE.TorusGeometry(radius * 1.16, radius * 0.045, 12, 48);
+                const ring = new THREE.Mesh(ringGeo, megaBandMat);
+                ring.rotation.set(randRange(-0.8, 0.8), randRange(-0.8, 0.8), 0);
+                group.add(ring);
+
+                entitiesGroup.add(group);
+                const dir = new THREE.Vector3(randRange(-1, 1), randRange(-1, 1), randRange(-1, 1)).normalize();
+                megaAsteroids.push({
+                    pos,
+                    vel: dir.multiplyScalar(randRange(8, 18)),
+                    rotVel: new THREE.Vector3(randRange(-0.18, 0.18), randRange(-0.22, 0.22), randRange(-0.16, 0.16)),
+                    radius,
+                    mesh: group
+                });
             }
 
             function spawnGoldAsteroid(posOverride) {
                 const radius = randRange(18, 25);
                 const group = new THREE.Group();
-                const mesh = new THREE.Mesh(createJaggedPolyhedronGeometry(radius, 1, 0.24), goldMat.clone());
+                const mesh = new THREE.Mesh(createSculptedSphereGeometry(radius, 1, 0.15), goldMat.clone());
                 group.add(mesh);
                 const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: goldGlowTex, color: 0xffd54f, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false }));
                 sprite.scale.set(radius * 4.5, radius * 4.5, 1);
@@ -1400,7 +1458,7 @@
                 if (!posOverride) {
                     do { pos.set(randRange(-HALF_WORLD + 100, HALF_WORLD - 100), randRange(-HALF_WORLD + 100, HALF_WORLD - 100), randRange(-HALF_WORLD + 100, HALF_WORLD - 100)); } while (pos.distanceTo(player.pos) < 380);
                 }
-                const mesh = new THREE.Mesh(createJaggedPolyhedronGeometry(radius, tier === 'large' ? 1 : 0, 0.32), hazardMat.clone());
+                const mesh = new THREE.Mesh(createSculptedSphereGeometry(radius, tier === 'large' ? 1 : 0, 0.16), hazardMat.clone());
                 entitiesGroup.add(mesh);
                 const dir = new THREE.Vector3(randRange(-1, 1), randRange(-1, 1), randRange(-1, 1)).normalize();
                 hazardAsteroids.push({ pos, vel: dir.multiplyScalar(randRange(cfg[3], cfg[4])), rotVel: new THREE.Vector3(randRange(-1.1, 1.1), randRange(-1.1, 1.1), randRange(-1.1, 1.1)), radius, tier, hp: cfg[2], hitFlash: 0, mesh });
@@ -1409,7 +1467,7 @@
             function spawnPlasmaBall(posOverride) {
                 const pos = posOverride ? posOverride.clone() : new THREE.Vector3(randRange(-HALF_WORLD + 120, HALF_WORLD - 120), randRange(-HALF_WORLD + 120, HALF_WORLD - 120), randRange(-HALF_WORLD + 120, HALF_WORLD - 120));
                 const group = new THREE.Group();
-                group.add(new THREE.Mesh(new THREE.SphereGeometry(10, 14, 14), plasmaCoreMat));
+                group.add(new THREE.Mesh(new THREE.SphereGeometry(10, 20, 16), plasmaCoreMat));
                 const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: plasmaGlowTex, color: 0x00e5ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
                 glow.scale.set(68, 68, 1);
                 group.add(glow);
@@ -1442,6 +1500,47 @@
                 });
             }
 
+            function spawnAlienDebris(worldPos, baseVel) {
+                const count = 5;
+                for (let i = 0; i < count; i++) {
+                    if (alienDebris.length >= MAX_DEBRIS) {
+                        const oldest = alienDebris.shift();
+                        entitiesGroup.remove(oldest.mesh);
+                        oldest.mat.dispose();
+                    }
+                    const isCore = i === 0;
+                    const geo = isCore
+                        ? new THREE.SphereGeometry(6.5, 14, 12)
+                        : (i % 2 === 0 ? new THREE.CylinderGeometry(1.1, 1.3, 24, 12) : new THREE.SphereGeometry(9.5, 14, 10));
+                    if (!isCore && i % 2 === 0) geo.scale(1.0, 1.0, 0.35);
+                    else if (!isCore) geo.scale(1.3, 0.25, 0.85);
+
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: isCore ? 0xffab40 : 0x5c2342,
+                        emissive: isCore ? 0xff3d00 : 0x380c24,
+                        emissiveIntensity: isCore ? 0.9 : 0.35,
+                        metalness: 0.72,
+                        roughness: 0.36,
+                        transparent: true,
+                        opacity: 1,
+                        flatShading: false
+                    });
+                    const mesh = new THREE.Mesh(geo, mat);
+                    entitiesGroup.add(mesh);
+
+                    const spread = new THREE.Vector3(randRange(-1, 1), randRange(-1, 1), randRange(-1, 1)).normalize().multiplyScalar(randRange(26, 78));
+                    alienDebris.push({
+                        pos: worldPos.clone().addScaledVector(spread, 0.15),
+                        vel: baseVel.clone().multiplyScalar(0.25).add(spread),
+                        rotVel: new THREE.Vector3(randRange(-1.4, 1.4), randRange(-1.6, 1.6), randRange(-1.2, 1.2)),
+                        life: randRange(24, 34),
+                        maxLife: 34,
+                        mesh,
+                        mat
+                    });
+                }
+            }
+
             function detonateMine(index, shotByPlayer = false) {
                 const mine = proximityMines[index];
                 if (!mine) return;
@@ -1470,15 +1569,18 @@
 
             function buildAlienMesh() {
                 const group = new THREE.Group();
-                const hullGeo = new THREE.ConeGeometry(20, 44, 6);
+                const hullGeo = new THREE.ConeGeometry(20, 44, 20, 2);
                 hullGeo.rotateX(Math.PI / 2);
-                hullGeo.scale(1.35, 0.42, 1.0);
+                hullGeo.scale(1.35, 0.44, 1.0);
                 const hull = new THREE.Mesh(hullGeo, alienHullMat.clone());
                 group.add(hull);
-                const wings = new THREE.Mesh(new THREE.BoxGeometry(52, 2.5, 12), hull.material);
+                const wingGeo = new THREE.CylinderGeometry(3.2, 3.2, 54, 14);
+                wingGeo.rotateZ(Math.PI / 2);
+                wingGeo.scale(1.0, 0.35, 0.42);
+                const wings = new THREE.Mesh(wingGeo, hull.material);
                 wings.position.set(0, 0, -6);
                 group.add(wings);
-                const core = new THREE.Mesh(new THREE.SphereGeometry(6.5, 10, 10), alienCockpitMat);
+                const core = new THREE.Mesh(new THREE.SphereGeometry(6.8, 18, 14), alienCockpitMat);
                 core.position.set(0, 3.5, 4);
                 group.add(core);
                 const engineGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: alienGlowTex, color: 0xff4081, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -1502,7 +1604,7 @@
             }
 
             // 8. PARTICLES & CALLOUTS
-            const particleGeo = new THREE.OctahedronGeometry(2.6, 0);
+            const particleGeo = new THREE.SphereGeometry(2.5, 10, 8);
             function emitParticles3D(worldPos, count, colorHex, speedMin, speedMax, lifeMin, lifeMax) {
                 for (let i = 0; i < count; i++) {
                     const mat = new THREE.MeshBasicMaterial({ color: colorHex, transparent: true, opacity: 1 });
@@ -1547,6 +1649,7 @@
                 goldCollected = 0;
                 clearAllEntities();
                 for (let i = 0; i < goldTarget; i++) spawnGoldAsteroid();
+                for (let i = 0; i < 3 + Math.floor(secNum / 2); i++) spawnMegaAsteroid();
                 for (let i = 0; i < 10 + secNum * 2; i++) spawnHazardAsteroid('large');
                 for (let i = 0; i < 9 + secNum; i++) spawnHazardAsteroid('medium');
                 for (let i = 0; i < 8 + secNum; i++) spawnHazardAsteroid('small');
@@ -1561,7 +1664,7 @@
                 score = 0;
                 player.pos.set(0, 0, 0); player.vel.set(0, 0, 0); player.quat.identity(); player.angVel.set(0, 0, 0);
                 shipRig.position.copy(player.pos); shipRig.quaternion.copy(player.quat);
-                player.lives = 3; player.shield = 100; player.invulnTimer = 2.0;
+                player.lives = 3; player.shield = 100; player.invulnTimer = 2.0; player.deflectCooldown = 0;
                 if (touchState.isTouchDevice) { touchState.thrustActive = true; thrustBtn.classList.add('active'); }
                 initEnvironment();
                 setupSector(1);
@@ -1648,10 +1751,10 @@
             }
 
             // 10. LASERS
-            const playerLaserGeo = new THREE.CylinderGeometry(0.45, 0.45, 22, 6);
+            const playerLaserGeo = new THREE.CylinderGeometry(0.45, 0.45, 22, 10);
             playerLaserGeo.rotateX(Math.PI / 2);
             const playerLaserMat = new THREE.MeshBasicMaterial({ color: 0x64ffda });
-            const alienLaserGeo = new THREE.SphereGeometry(2.4, 8, 8);
+            const alienLaserGeo = new THREE.SphereGeometry(2.4, 12, 10);
             const alienLaserMat = new THREE.MeshBasicMaterial({ color: 0xff4081 });
 
             function firePlayerLasers() {
@@ -1679,6 +1782,7 @@
                 if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 0.28);
                 if (player.invulnTimer > 0) player.invulnTimer = Math.max(0, player.invulnTimer - dt);
                 if (player.fireCooldown > 0) player.fireCooldown = Math.max(0, player.fireCooldown - dt);
+                if (player.deflectCooldown > 0) player.deflectCooldown = Math.max(0, player.deflectCooldown - dt);
 
                 let pitchInput = 0, yawInput = 0, rollInput = 0;
                 if (touchState.isTouchDevice && Math.hypot(touchState.joyX, touchState.joyY) > 0.12) {
@@ -1777,6 +1881,25 @@
                 player.inDenseCloud = insideCloud;
                 document.getElementById('cloud-vignette').classList.toggle('active', insideCloud);
 
+                // Indestructible mega asteroids
+                for (let i = 0; i < megaAsteroids.length; i++) {
+                    const m = megaAsteroids[i];
+                    m.pos.addScaledVector(m.vel, dt);
+                    m.pos.set(wrapCoord(m.pos.x), wrapCoord(m.pos.y), wrapCoord(m.pos.z));
+                    m.mesh.rotation.x += m.rotVel.x * dt;
+                    m.mesh.rotation.y += m.rotVel.y * dt;
+                    m.mesh.rotation.z += m.rotVel.z * dt;
+                    syncMeshToWrappedWorld(m.mesh, m.pos);
+                    const delta = wrappedDelta3D(player.pos, m.pos, _vecToTarget);
+                    const dist = delta.length();
+                    if (dist < player.radius + m.radius) {
+                        const pushDir = dist > 0.1 ? delta.normalize() : new THREE.Vector3(0, 0, 1);
+                        player.pos.copy(m.pos).addScaledVector(pushDir, -(player.radius + m.radius + 6));
+                        player.vel.copy(pushDir).multiplyScalar(-Math.max(260, speed * 0.72));
+                        damagePlayer(40);
+                    }
+                }
+
                 for (let i = goldAsteroids.length - 1; i >= 0; i--) {
                     const g = goldAsteroids[i];
                     g.pos.addScaledVector(g.vel, dt);
@@ -1853,6 +1976,26 @@
                     if (dist < mine.detonateRadius) detonateMine(i, false);
                 }
 
+                // Drifting alien debris
+                for (let i = alienDebris.length - 1; i >= 0; i--) {
+                    const d = alienDebris[i];
+                    d.life -= dt;
+                    if (d.life <= 0) {
+                        entitiesGroup.remove(d.mesh);
+                        d.mat.dispose();
+                        alienDebris.splice(i, 1);
+                        continue;
+                    }
+                    d.pos.addScaledVector(d.vel, dt);
+                    d.pos.set(wrapCoord(d.pos.x), wrapCoord(d.pos.y), wrapCoord(d.pos.z));
+                    d.vel.multiplyScalar(Math.pow(0.994, dt * 60));
+                    d.mesh.rotation.x += d.rotVel.x * dt;
+                    d.mesh.rotation.y += d.rotVel.y * dt;
+                    d.mesh.rotation.z += d.rotVel.z * dt;
+                    d.mat.opacity = Math.min(1, d.life / 6);
+                    syncMeshToWrappedWorld(d.mesh, d.pos);
+                }
+
                 let reticleLocked = false;
                 const detectRange = (player.inDenseCloud ? 620 : 940) + Math.min(aggression * 140, 560);
                 for (let i = alienShips.length - 1; i >= 0; i--) {
@@ -1914,9 +2057,24 @@
                         }
                     } else {
                         let hit = false;
-                        for (let j = proximityMines.length - 1; j >= 0; j--) {
-                            if (proj.mesh.position.distanceTo(proximityMines[j].mesh.position) < proximityMines[j].radius + 10) {
-                                hit = true; triggerHitMarker(); detonateMine(j, true); break;
+                        // Mega asteroids deflect player lasers
+                        for (let mIdx = 0; mIdx < megaAsteroids.length; mIdx++) {
+                            const mega = megaAsteroids[mIdx];
+                            if (proj.mesh.position.distanceTo(mega.mesh.position) < mega.radius + 6) {
+                                hit = true;
+                                emitParticles3D(proj.mesh.position, 7, 0xffab40, 25, 110, 0.16, 0.35);
+                                if (player.deflectCooldown <= 0) {
+                                    player.deflectCooldown = 0.35;
+                                    sound.playDeflect();
+                                }
+                                break;
+                            }
+                        }
+                        if (!hit) {
+                            for (let j = proximityMines.length - 1; j >= 0; j--) {
+                                if (proj.mesh.position.distanceTo(proximityMines[j].mesh.position) < proximityMines[j].radius + 10) {
+                                    hit = true; triggerHitMarker(); detonateMine(j, true); break;
+                                }
                             }
                         }
                         if (!hit) {
@@ -1926,12 +2084,15 @@
                                     hit = true; alien.hp -= 1; alien.hitFlash = 0.16; triggerHitMarker();
                                     emitParticles3D(proj.mesh.position, 10, 0xff4081, 40, 150, 0.2, 0.45);
                                     if (alien.hp <= 0) {
+                                        const wreckPos = alien.pos.clone();
+                                        const wreckVel = alien.vel.clone();
                                         entitiesGroup.remove(alien.mesh); alienShips.splice(j, 1);
                                         score += 400; sound.playExplosion(false);
+                                        spawnAlienDebris(wreckPos, wreckVel);
                                         emitParticles3D(alien.mesh.position, 28, 0xff4081, 50, 230, 0.35, 0.85);
                                         addFloatingCallout3D(alien.mesh.position, '+400 ALIEN', '#ff80ab');
                                         updateHUD();
-                                        if (Math.random() < 0.5) spawnPlasmaBall(alien.pos);
+                                        if (Math.random() < 0.5) spawnPlasmaBall(wreckPos);
                                         setTimeout(() => { if (gameState === STATE.PLAYING && alienShips.length < Math.min(MAX_ALIENS, 2 + sector)) spawnAlienShip(); }, 6500);
                                     }
                                     break;
@@ -2002,6 +2163,7 @@
                     const rx = half + Math.cos(angle) * r, ry = half + Math.sin(angle) * r;
                     radarCtx.fillStyle = color; radarCtx.beginPath(); radarCtx.arc(rx, ry, baseRadius, 0, Math.PI * 2); radarCtx.fill();
                 };
+                megaAsteroids.forEach(m => plot(m.pos, '#ffab40', 4.0));
                 plasmaBalls.forEach(p => plot(p.pos, '#00e5ff', 2.2));
                 goldAsteroids.forEach(g => plot(g.pos, '#ffd54f', 3.0));
                 const mineColor = Math.sin(performance.now() * 0.012) > 0 ? '#ff6d00' : '#ff1744';
