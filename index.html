@@ -46,7 +46,7 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            background: radial-gradient(circle at center, transparent 48%, rgba(168, 85, 247, 0.24) 100%);
+            background: radial-gradient(circle at center, rgba(126, 34, 206, 0.12) 28%, rgba(168, 85, 247, 0.44) 100%);
             opacity: 0;
             transition: opacity 0.45s ease;
         }
@@ -743,7 +743,7 @@
         <div class="overlay-screen" id="start-screen">
             <div class="modal-card">
                 <h1 class="game-title">NEBULA PROSPECTOR 3D</h1>
-                <p class="subtitle">Pilot your starfighter with a damped chase camera behind and slightly above — or toggle into the cockpit on the fly — as you navigate luminous 3D cosmic gas clouds.</p>
+                <p class="subtitle">Pilot your starfighter with a damped chase camera behind and slightly above — or toggle into the cockpit on the fly — as you navigate dense 3D cosmic gas clouds.</p>
 
                 <div class="legend-grid">
                     <div class="legend-item"><span class="dot dot-gold"></span><span><strong>Gold Asteroids:</strong> Collect to score &amp; clear sector</span></div>
@@ -950,7 +950,7 @@
             const radarCtx = radarCanvas.getContext('2d');
 
             const scene = new THREE.Scene();
-            scene.fog = new THREE.FogExp2(0x060718, 0.00036);
+            scene.fog = new THREE.FogExp2(0x09071d, 0.00046);
 
             const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.2, 4200);
             const renderer = new THREE.WebGLRenderer({
@@ -983,7 +983,7 @@
             window.addEventListener('resize', resizeAll);
             resizeAll();
 
-            function createRadialGlowTexture(innerColor, midColor, outerColor, size = 256) {
+            function createRadialGlowTexture(innerColor, midColor, outerColor, size = 256, midStop = 0.45) {
                 const c = document.createElement('canvas');
                 c.width = size;
                 c.height = size;
@@ -991,7 +991,7 @@
                 const half = size / 2;
                 const grad = gctx.createRadialGradient(half, half, 2, half, half, half);
                 grad.addColorStop(0, innerColor);
-                grad.addColorStop(0.45, midColor);
+                grad.addColorStop(midStop, midColor);
                 grad.addColorStop(1, outerColor);
                 gctx.fillStyle = grad;
                 gctx.fillRect(0, 0, size, size);
@@ -1002,7 +1002,7 @@
             const plasmaGlowTex = createRadialGlowTexture('rgba(255, 255, 255, 1)', 'rgba(0, 229, 255, 0.65)', 'rgba(124, 77, 255, 0)');
             const alienGlowTex = createRadialGlowTexture('rgba(255, 205, 210, 0.9)', 'rgba(255, 64, 129, 0.45)', 'rgba(194, 24, 91, 0)');
             const mineGlowTex = createRadialGlowTexture('rgba(255, 224, 130, 0.95)', 'rgba(255, 87, 34, 0.65)', 'rgba(213, 0, 0, 0)');
-            const nebulaCloudTex = createRadialGlowTexture('rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0.14)', 'rgba(255, 255, 255, 0)', 256);
+            const nebulaCloudTex = createRadialGlowTexture('rgba(255, 255, 255, 0.65)', 'rgba(255, 255, 255, 0.34)', 'rgba(255, 255, 255, 0)', 256, 0.56);
 
             scene.add(new THREE.AmbientLight(0x7986cb, 1.4));
             const keyLight = new THREE.DirectionalLight(0xfff8e1, 1.85);
@@ -1028,7 +1028,6 @@
             const chaseShipGroup = new THREE.Group();
             shipRig.add(chaseShipGroup);
 
-            // Smooth high-contrast starfighter livery
             const hullMat = new THREE.MeshStandardMaterial({
                 color: 0xe8f1ff,
                 emissive: 0x1d3557,
@@ -1266,15 +1265,15 @@
                     starPointsList.push(pts);
                 });
 
-                const palette = [0x8a2be2, 0x00bcd4, 0xd81b60, 0x304ffe, 0x9c27b0];
-                for (let i = 0; i < 42; i++) {
-                    const radius = randRange(340, 620);
+                const palette = [0x9333ea, 0x06b6d4, 0xdb2777, 0x4f46e5, 0xa855f7, 0x14b8a6];
+                for (let i = 0; i < 76; i++) {
+                    const radius = randRange(360, 690);
                     const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
                         map: nebulaCloudTex, color: palette[i % palette.length],
-                        transparent: true, opacity: randRange(0.22, 0.36),
+                        transparent: true, opacity: randRange(0.38, 0.62),
                         blending: THREE.AdditiveBlending, depthWrite: false
                     }));
-                    sprite.scale.set(radius * 2, radius * 2, 1);
+                    sprite.scale.set(radius * 2.15, radius * 2.15, 1);
                     nebulaGroup.add(sprite);
                     nebulaClouds.push({
                         pos: new THREE.Vector3(randRange(-HALF_WORLD, HALF_WORLD), randRange(-HALF_WORLD, HALF_WORLD), randRange(-HALF_WORLD, HALF_WORLD)),
@@ -1421,7 +1420,6 @@
                 const body = new THREE.Mesh(createSculptedSphereGeometry(radius, 2, 0.14), megaMat);
                 group.add(body);
 
-                // Subtle glowing equatorial ridge so players immediately read it as an indestructible monolith
                 const ringGeo = new THREE.TorusGeometry(radius * 1.16, radius * 0.045, 12, 48);
                 const ring = new THREE.Mesh(ringGeo, megaBandMat);
                 ring.rotation.set(randRange(-0.8, 0.8), randRange(-0.8, 0.8), 0);
@@ -1649,14 +1647,20 @@
                 goldCollected = 0;
                 clearAllEntities();
                 for (let i = 0; i < goldTarget; i++) spawnGoldAsteroid();
-                for (let i = 0; i < 3 + Math.floor(secNum / 2); i++) spawnMegaAsteroid();
-                for (let i = 0; i < 10 + secNum * 2; i++) spawnHazardAsteroid('large');
-                for (let i = 0; i < 9 + secNum; i++) spawnHazardAsteroid('medium');
-                for (let i = 0; i < 8 + secNum; i++) spawnHazardAsteroid('small');
+
+                const megaCount = Math.min(10, 3 + Math.floor((secNum - 1) * 1.2));
+                const largeCount = Math.min(34, 10 + (secNum - 1) * 4);
+                const medCount = Math.min(38, 9 + (secNum - 1) * 5);
+                const smallCount = Math.min(42, 8 + (secNum - 1) * 6);
+
+                for (let i = 0; i < megaCount; i++) spawnMegaAsteroid();
+                for (let i = 0; i < largeCount; i++) spawnHazardAsteroid('large');
+                for (let i = 0; i < medCount; i++) spawnHazardAsteroid('medium');
+                for (let i = 0; i < smallCount; i++) spawnHazardAsteroid('small');
                 for (let i = 0; i < 8; i++) spawnPlasmaBall();
                 for (let i = 0; i < Math.min(MAX_ALIENS, 2 + secNum); i++) spawnAlienShip();
                 updateHUD();
-                showBanner(`SECTOR ${sector}`, `Harvest ${goldTarget} Gold • HOSTILITY: ${getHostilityMeta(getAggressionLevel()).label}`);
+                showBanner(`SECTOR ${sector}`, `Harvest ${goldTarget} Gold • ${largeCount + medCount + smallCount} Drift Rocks • ${megaCount} Mega`);
             }
 
             function startNewGame() {
@@ -1876,12 +1880,12 @@
                     c.pos.addScaledVector(c.vel, dt);
                     c.pos.set(wrapCoord(c.pos.x), wrapCoord(c.pos.y), wrapCoord(c.pos.z));
                     syncMeshToWrappedWorld(c.sprite, c.pos);
-                    if (c.sprite.position.distanceTo(player.pos) < c.radius * 0.65) insideCloud = true;
+                    if (c.sprite.position.distanceTo(player.pos) < c.radius * 0.85) insideCloud = true;
                 }
                 player.inDenseCloud = insideCloud;
                 document.getElementById('cloud-vignette').classList.toggle('active', insideCloud);
+                scene.fog.density = insideCloud ? 0.00095 : 0.00046;
 
-                // Indestructible mega asteroids
                 for (let i = 0; i < megaAsteroids.length; i++) {
                     const m = megaAsteroids[i];
                     m.pos.addScaledVector(m.vel, dt);
@@ -1976,7 +1980,6 @@
                     if (dist < mine.detonateRadius) detonateMine(i, false);
                 }
 
-                // Drifting alien debris
                 for (let i = alienDebris.length - 1; i >= 0; i--) {
                     const d = alienDebris[i];
                     d.life -= dt;
@@ -2057,7 +2060,6 @@
                         }
                     } else {
                         let hit = false;
-                        // Mega asteroids deflect player lasers
                         for (let mIdx = 0; mIdx < megaAsteroids.length; mIdx++) {
                             const mega = megaAsteroids[mIdx];
                             if (proj.mesh.position.distanceTo(mega.mesh.position) < mega.radius + 6) {
