@@ -46,7 +46,7 @@
             position: absolute;
             inset: 0;
             pointer-events: none;
-            background: radial-gradient(circle at center, rgba(126, 34, 206, 0.12) 28%, rgba(168, 85, 247, 0.44) 100%);
+            background: radial-gradient(circle at center, rgba(126, 34, 206, 0.05) 36%, rgba(168, 85, 247, 0.21) 100%);
             opacity: 0;
             transition: opacity 0.45s ease;
         }
@@ -1493,7 +1493,7 @@
                 proximityMines.push({
                     pos: worldPos.clone(), vel: driftVel ? driftVel.clone().multiplyScalar(0.18) : new THREE.Vector3(randRange(-8, 8), randRange(-8, 8), randRange(-8, 8)),
                     rotVel: new THREE.Vector3(randRange(-0.9, 0.9), randRange(-0.9, 0.9), randRange(-0.9, 0.9)),
-                    radius: 15, warningRadius: 270, detonateRadius: 85, blastRadius: 145, pulsePhase: Math.random() * Math.PI * 2, beepTimer: 0.4, life: 48,
+                    radius: 15, warningRadius: 340, detonateRadius: 95, blastRadius: 235, pulsePhase: Math.random() * Math.PI * 2, beepTimer: 0.4, life: 48,
                     mesh: group, coreMat, glow
                 });
             }
@@ -1548,8 +1548,8 @@
                 mine.glow.material.dispose();
                 proximityMines.splice(index, 1);
                 sound.playExplosion(true);
-                emitParticles3D(worldPos, 30, 0xff5722, 60, 260, 0.35, 0.9);
-                emitParticles3D(worldPos, 18, 0xffd54f, 40, 210, 0.25, 0.7);
+                emitParticles3D(worldPos, 40, 0xff5722, 85, 360, 0.4, 1.05);
+                emitParticles3D(worldPos, 24, 0xffd54f, 60, 290, 0.3, 0.85);
                 if (shotByPlayer) {
                     score += 150;
                     addFloatingCallout3D(worldPos, '+150 MINE', '#ffab40');
@@ -1557,8 +1557,8 @@
                 } else {
                     const dist = worldPos.distanceTo(player.pos);
                     if (dist < mine.blastRadius) {
-                        const dmg = Math.round(40 * (1 - Math.min(1, dist / mine.blastRadius) * 0.55));
-                        screenShake = Math.max(screenShake, 0.085);
+                        const dmg = Math.round(45 * (1 - Math.min(1, dist / mine.blastRadius) * 0.5));
+                        screenShake = Math.max(screenShake, 0.11);
                         addFloatingCallout3D(worldPos, 'MINE BLAST!', '#ff5252');
                         damagePlayer(dmg);
                     }
@@ -1880,11 +1880,11 @@
                     c.pos.addScaledVector(c.vel, dt);
                     c.pos.set(wrapCoord(c.pos.x), wrapCoord(c.pos.y), wrapCoord(c.pos.z));
                     syncMeshToWrappedWorld(c.sprite, c.pos);
-                    if (c.sprite.position.distanceTo(player.pos) < c.radius * 0.85) insideCloud = true;
+                    if (c.sprite.position.distanceTo(player.pos) < c.radius * 0.72) insideCloud = true;
                 }
                 player.inDenseCloud = insideCloud;
                 document.getElementById('cloud-vignette').classList.toggle('active', insideCloud);
-                scene.fog.density = insideCloud ? 0.00095 : 0.00046;
+                scene.fog.density = insideCloud ? 0.00068 : 0.00046;
 
                 for (let i = 0; i < megaAsteroids.length; i++) {
                     const m = megaAsteroids[i];
@@ -1975,7 +1975,7 @@
                     }
                     mine.pulsePhase += dt * pulseSpeed;
                     const pNorm = 0.5 + 0.5 * Math.sin(mine.pulsePhase);
-                    mine.glow.scale.set(36 + pNorm * (dist < mine.warningRadius ? 32 : 16), 36 + pNorm * (dist < mine.warningRadius ? 32 : 16), 1);
+                    mine.glow.scale.set(44 + pNorm * (dist < mine.warningRadius ? 44 : 20), 44 + pNorm * (dist < mine.warningRadius ? 44 : 20), 1);
                     mine.coreMat.color.setHex(pNorm > 0.5 ? 0xff1744 : 0xff9100);
                     if (dist < mine.detonateRadius) detonateMine(i, false);
                 }
