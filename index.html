@@ -1371,7 +1371,7 @@
             const entitiesGroup = new THREE.Group();
             scene.add(entitiesGroup);
 
-            let goldAsteroids = [], hazardAsteroids = [], megaAsteroids = [], plasmaBalls = [], alienShips = [], proximityMines = [], alienDebris = [], projectiles = [], particles = [], floatingCallouts = [];
+            let goldAsteroids = [], hazardAsteroids = [], megaAsteroids = [], plasmaBalls = [], alienShips = [], proximityMines = [], alienDebris = [], projectiles = [], particles = [], shockwaveRings = [], floatingCallouts = [];
 
             function createSculptedSphereGeometry(radius, detail, jitter) {
                 const geo = new THREE.SphereGeometry(radius, 20 + detail * 8, 16 + detail * 6);
@@ -1402,11 +1402,37 @@
             const mineCoreGeo = new THREE.SphereGeometry(9.5, 16, 14);
             const mineSpikeGeo = new THREE.ConeGeometry(2.6, 8, 10);
             const mineInnerCoreGeo = new THREE.SphereGeometry(4.2, 12, 10);
+            const shockwaveGeo = new THREE.RingGeometry(8, 13, 40);
 
             function clearAllEntities() {
                 while (entitiesGroup.children.length > 0) entitiesGroup.remove(entitiesGroup.children[0]);
                 goldAsteroids = []; hazardAsteroids = []; megaAsteroids = []; plasmaBalls = []; alienShips = []; proximityMines = []; alienDebris = []; projectiles = []; particles = [];
+                shockwaveRings.forEach(r => r.mat.dispose());
+                shockwaveRings = [];
                 floatingCallouts.forEach(fc => fc.el.remove()); floatingCallouts = [];
+            }
+
+            function spawnShockwaveRing(worldPos, maxRadius, colorHex = 0xff6d00) {
+                const mat = new THREE.MeshBasicMaterial({
+                    color: colorHex,
+                    transparent: true,
+                    opacity: 0.9,
+                    side: THREE.DoubleSide,
+                    blending: THREE.AdditiveBlending,
+                    depthWrite: false
+                });
+                const mesh = new THREE.Mesh(shockwaveGeo, mat);
+                mesh.position.copy(worldPos);
+                mesh.quaternion.copy(camera.quaternion);
+                mesh.scale.setScalar(0.35);
+                entitiesGroup.add(mesh);
+                shockwaveRings.push({
+                    mesh,
+                    mat,
+                    life: 0.65,
+                    maxLife: 0.65,
+                    maxScale: maxRadius / 13
+                });
             }
 
             function spawnMegaAsteroid() {
@@ -1548,6 +1574,7 @@
                 mine.glow.material.dispose();
                 proximityMines.splice(index, 1);
                 sound.playExplosion(true);
+                spawnShockwaveRing(worldPos, mine.blastRadius, shotByPlayer ? 0xffd54f : 0xff6d00);
                 emitParticles3D(worldPos, 40, 0xff5722, 85, 360, 0.4, 1.05);
                 emitParticles3D(worldPos, 24, 0xffd54f, 60, 290, 0.3, 0.85);
                 if (shotByPlayer) {
@@ -2126,6 +2153,22 @@
                         }
                         if (hit) { entitiesGroup.remove(proj.mesh); projectiles.splice(i, 1); }
                     }
+                }
+
+                for (let i = shockwaveRings.length - 1; i >= 0; i--) {
+                    const ring = shockwaveRings[i];
+                    ring.life -= dt;
+                    if (ring.life <= 0) {
+                        entitiesGroup.remove(ring.mesh);
+                        ring.mat.dispose();
+                        shockwaveRings.splice(i, 1);
+                        continue;
+                    }
+                    const progress = 1 - ring.life / ring.maxLife;
+                    const eased = 1 - Math.pow(1 - progress, 2.4);
+                    ring.mesh.quaternion.copy(camera.quaternion);
+                    ring.mesh.scale.setScalar(0.35 + eased * (ring.maxScale - 0.35));
+                    ring.mat.opacity = Math.pow(1 - progress, 1.5) * 0.9;
                 }
 
                 for (let i = particles.length - 1; i >= 0; i--) {
